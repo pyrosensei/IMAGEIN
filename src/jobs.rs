@@ -2,7 +2,7 @@
 //! threads drain bursts and then exit. Editing invalidates the old output now,
 //! while begin() is called only on the host debounce event or explicit intent.
 use crate::{
-    Photo, Preview, Proof, Recipe, Request, SaveIntent, Saved, Source,
+    Crop, Photo, Pixels, Preview, Proof, Recipe, Request, SaveIntent, Saved, Source, check,
     metrics::{self, Metrics},
 };
 use std::{
@@ -16,13 +16,103 @@ use std::{
 
 type Original = Arc<Photo<Preview>>;
 type Output = Arc<Proof<Preview>>;
+#[cfg(test)]
+mod tests;
+
+/// Exact physical viewport. None samples the entire frame for a fitted preview.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Viewport {
+    pub width: u32,
+    pub height: u32,
+    pub region: Option<Crop>,
+}
+
+pub const DISPLAY_PIXELS: u32 = 2_400_000;
+type Views = [Option<Viewport>; 2];
+type Surfaces = [Vec<u32>; 2];
+#[derive(Default)]
+struct Display {
+    views: Views,
+    pending: bool,
+    failed: bool,
+    pixels: Surfaces,
+}
+
+/// Decode each side separately and retain only its requested Windows DIB.
+/// Superseded requests can stop before the second decode or during packing.
+fn render(
+    views: Views,
+    source: &Preview,
+    output: Option<&Preview>,
+    flag: &AtomicBool,
+) -> Result<Surfaces, String> {
+    let mut result = Surfaces::default();
+    let mut remaining = DISPLAY_PIXELS;
+    for (i, view) in views.into_iter().enumerate() {
+        let Some(Viewport {
+            width,
+            height,
+            region,
+        }) = view
+        else {
+            continue;
+        };
+        check(flag)?;
+        let p = if i == 0 {
+            source
+        } else {
+            output.ok_or("No verified copy.")?
+        };
+        let count = width.saturating_mul(height);
+        if count == 0 || count > remaining || width.max(height) > 8192 {
+            return Err("The preview exceeds the display budget.".into());
+        }
+        remaining -= count;
+        let scaled = match &p.thumbnail().detail {
+            Some(crate::preview::Detail::Original(src)) => {
+                let full = Pixels::decode_checked(&src.read(flag)?, flag)?.0;
+                check(flag)?;
+                full.resized(width, height, region)?
+            }
+            Some(crate::preview::Detail::Output(bytes)) => {
+                let full = Pixels::decode_output(bytes, None, flag)?.0;
+                check(flag)?;
+                full.resized(width, height, region)?
+            }
+            None => p.thumbnail().resized(width, height, region)?,
+        };
+        let pixels = &mut result[i];
+        pixels.reserve_exact(count as usize);
+        let step = scaled.channels();
+        for (y, row) in scaled.data.chunks_exact(width as usize * step).enumerate() {
+            check(flag)?;
+            for (x, px) in row.chunks_exact(step).enumerate() {
+                let color = if scaled.alpha {
+                    let bg = if (x / 12 + y / 12) % 2 == 0 { 246 } else { 217 };
+                    let a = u32::from(px[3]);
+                    let value = |v: u8| (u32::from(v) * a + (255 - a) * bg + 127) / 255;
+                    (value(px[0]) << 16) | (value(px[1]) << 8) | value(px[2])
+                } else {
+                    u32::from_be_bytes([0, px[0], px[1], px[2]])
+                };
+                pixels.push(color)
+            }
+        }
+    }
+    Ok(result)
+}
+
 enum Task {
+    Detail(Views, Arc<Preview>, Option<Arc<Preview>>),
     Read(PathBuf),
+    Preview(Source),
     Fit(Source, Option<Original>, Recipe),
     Save(Original, Output, SaveIntent),
 }
 enum Reply {
+    Detail(Surfaces),
     Read(Source),
+    Preview(Original),
     Fit(Option<Original>, Result<Output, String>),
     Saved(Saved),
     Stale(String),
@@ -30,7 +120,11 @@ enum Reply {
 impl Task {
     fn run(self, flag: &AtomicBool) -> Result<Reply, String> {
         match self {
+            Self::Detail(views, source, output) => {
+                render(views, &source, output.as_deref(), flag).map(Reply::Detail)
+            }
             Self::Read(path) => Source::inspect(&path, flag).map(Reply::Read),
+            Self::Preview(src) => src.preview(flag).map(Reply::Preview),
             Self::Fit(src, mut cache, r) => {
                 let proof = src
                     .prepare_cached(r, flag, &mut cache)
@@ -173,6 +267,11 @@ pub enum Stage {
 
 pub struct Session {
     worker: Worker,
+    display: Display,
+    detail_reply: bool,
+    waiting: bool,
+    // Decoder-scaled thumbnails are suitable for framing, never for proof.
+    provisional: bool,
     pub stage: Stage,
     pub path: Option<PathBuf>,
     pub source: Option<Source>,
@@ -194,6 +293,10 @@ impl Session {
     pub fn new(wake: impl Fn() + Send + 'static) -> Self {
         Self {
             worker: Worker::new(wake),
+            display: Display::default(),
+            detail_reply: false,
+            waiting: false,
+            provisional: false,
             stage: Stage::Empty,
             path: None,
             source: None,
@@ -210,7 +313,44 @@ impl Session {
             save_when_ready: None,
         }
     }
+    /// Read the source for framing without choosing an export request.
+    pub fn waiting(wake: impl Fn() + Send + 'static) -> Self {
+        let mut session = Self::new(wake);
+        session.wait_for_edit();
+        session
+    }
+    pub fn awaiting_edit(&self) -> bool {
+        self.waiting
+    }
+    /// A blank draft is neither an invalid edit nor permission to export.
+    /// Keep an in-flight header read. Its reply will use the latest draft.
+    pub fn wait_for_edit(&mut self) {
+        if self.locked() || self.waiting {
+            return;
+        }
+        self.waiting = true;
+        self.request = Err("Choose a size or edit.".into());
+        self.recipe = Err("Choose a size or edit.".into());
+        let old_error = self.error.take();
+        self.clear();
+        if self.source.is_none() {
+            self.error = old_error;
+            return;
+        }
+        self.stage = Stage::Editing;
+        self.preview_if_needed();
+    }
+    fn preview_if_needed(&mut self) {
+        let task = self
+            .source
+            .as_ref()
+            .filter(|_| self.photo.is_none())
+            .cloned()
+            .map(Task::Preview);
+        self.worker.replace(task);
+    }
     fn clear(&mut self) {
+        self.drop_display();
         self.generation = self.generation.wrapping_add(1);
         self.save_when_ready = None;
         self.proof = None;
@@ -226,6 +366,7 @@ impl Session {
         self.path = None;
         self.source = None;
         self.photo = None;
+        self.provisional = false;
         // A crop and permission to flatten belong to one source only.
         self.retained = Some((
             Default::default(),
@@ -274,6 +415,7 @@ impl Session {
         if self.locked() {
             return;
         }
+        self.waiting = false;
         self.request = recipe.clone().map(|r| r.request);
         self.recipe = recipe;
         let old_error = self.error.take();
@@ -293,13 +435,18 @@ impl Session {
         }
     }
     pub fn begin(&mut self) {
-        if self.stage != Stage::Editing {
+        if self.stage != Stage::Editing || self.waiting {
             return;
         }
         match (&self.source, &self.recipe) {
             (Some(src), Ok(recipe)) => {
+                let cache = if self.provisional {
+                    None
+                } else {
+                    self.photo.clone()
+                };
                 self.worker
-                    .replace(Some(Task::Fit(src.clone(), self.photo.clone(), *recipe)));
+                    .replace(Some(Task::Fit(src.clone(), cache, *recipe)));
                 self.stage = Stage::Preparing;
             }
             (_, Err(message)) => {
@@ -339,6 +486,9 @@ impl Session {
         // A newer destination always revokes a queued sibling save. Save-as
         // and replace require an actual ready proof before they can commit.
         self.cancel_intent();
+        if self.waiting {
+            return;
+        }
         if matches!(
             self.stage,
             Stage::Editing | Stage::Reading | Stage::Preparing
@@ -361,24 +511,89 @@ impl Session {
         {
             return;
         }
+        let task = Task::Save(photo.clone(), proof.clone(), intent);
+        self.drop_display();
         self.error = None;
         self.stage = Stage::Saving;
+        self.worker.replace(Some(task));
+    }
+    fn drop_display(&mut self) {
+        if self.display.pending {
+            self.worker.replace(None);
+        }
+        self.display = Display::default();
+    }
+    /// Layout and pan are the only producers. A display request may replace
+    /// another display request, but never a read, encode or commit.
+    pub fn request_display(&mut self, source: Option<Viewport>, output: Option<Viewport>) {
+        let views = [source, output];
+        if views == self.display.views {
+            return;
+        }
+        self.drop_display();
+        if views == [None, None]
+            || !(matches!(self.stage, Stage::Ready | Stage::Saved)
+                || (self.stage == Stage::Editing && self.waiting))
+        {
+            return;
+        }
+        let Some(photo) = self.photo.as_ref() else {
+            return;
+        };
+        if output.is_some() && self.proof.is_none() {
+            return;
+        }
+        let copy = output.and_then(|_| self.proof.as_ref().map(|proof| proof.pixels.clone()));
+        self.display.views = views;
+        self.display.pending = true;
         self.worker
-            .replace(Some(Task::Save(photo.clone(), proof.clone(), intent)));
+            .replace(Some(Task::Detail(views, photo.pixels.clone(), copy)));
+    }
+    pub fn display_pixels(&self, output: bool, view: Viewport) -> Option<&[u32]> {
+        let i = usize::from(output);
+        (self.display.views[i] == Some(view) && !self.display.pending && !self.display.failed)
+            .then_some(&self.display.pixels[i])
+    }
+    pub fn display_failed(&self) -> bool {
+        self.display.failed
+    }
+    pub fn detail_reply(&self) -> bool {
+        self.detail_reply
     }
     pub fn poll(&mut self) -> bool {
+        self.detail_reply = false;
         let Some((reply, m)) = self.worker.take() else {
             return false;
         };
+        if self.display.pending {
+            self.display.pending = false;
+            self.detail_reply = true;
+            match reply {
+                Ok(Reply::Detail(pixels)) => self.display.pixels = pixels,
+                Err(_) => self.display.failed = true,
+                _ => unreachable!("display request lost worker ownership"),
+            }
+            return true;
+        }
         self.last_job = m;
         match reply {
+            Ok(Reply::Detail(_)) => return false,
             Ok(Reply::Read(input)) => {
                 self.source = Some(input);
                 self.stage = Stage::Editing;
-                self.begin();
+                if self.waiting {
+                    self.preview_if_needed();
+                } else {
+                    self.begin();
+                }
+            }
+            Ok(Reply::Preview(photo)) => {
+                self.photo = Some(photo);
+                self.provisional = true;
             }
             Ok(Reply::Fit(photo, result)) => {
                 self.photo = photo;
+                self.provisional = false;
                 match result {
                     Ok(proof) if self.recipe.as_ref().ok() == Some(&proof.recipe) => {
                         self.proof = Some(proof);
