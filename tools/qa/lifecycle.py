@@ -1,5 +1,5 @@
 """Measure retention at session boundaries. Run from a local IMAGEIN build.
-python -B tools/lifecycle.py NEW_DIR stock=... new=... [--runs 5]
+python -B tools/qa/lifecycle.py NEW_DIR stock=... new=... [--runs 5]
 """
 from engine_bench import run, samples, hashfile
 from quality import load, Image

@@ -1,9 +1,9 @@
 """Frozen local QA for six holdouts. Never overwrites fixtures or a prior run.
 
 Run from the project root using Pillow, NumPy, and the compiled scoring and crop helpers.
-  .\\tools\\fixtures-v03.ps1  # once if the synthetic samples are absent
-  python -B tools/holdouts.py baseline
-  python -B tools/holdouts.py final --candidate target/release/examples/evaluate.exe
+  .\\tools\\qa\\fixtures-v03.ps1  # once if the synthetic samples are absent
+  python -B tools/qa/holdouts.py baseline
+  python -B tools/qa/holdouts.py final --candidate target/release/examples/evaluate.exe
 The two CC0 inputs are unmodified chelsea.png and grass.png from scikit-image
 v0.24.0/skimage/data in .lab/v03/fixtures. Both SHA-256 digests are pinned.
 Reports and QA images stay under .lab/v03/holdouts. No network or GUI is used.

@@ -74,7 +74,7 @@ Before the UI pause, two development builds settled at 59.9 MiB working set on t
 In the development workspace, `.lab\v02\final` holds the final matrix. `.lab\v02\quality.csv` includes the previous outputs, both viewing sizes and a separate edge diagnostic. The `*-detail.png` strips in `.lab\v02` show source, 0.1 and 0.2 from left to right. Independent audits are recorded in `.lab\v02\validation.txt`. To repeat the local comparison, install Pillow and NumPy in the QA environment and run the following with the existing private fixtures and archived baseline.
 
 ```powershell
-.\tools\review.ps1 -Baseline ..\review\quality\run-20261214-200507 -Output .lab\review-new
+.\tools\qa\review.ps1 -Baseline ..\review\quality\run-20261214-200507 -Output .lab\review-new
 ```
 
 The QA metric and Python packages are separate from the application. The local phone test uses [Couple of flower](https://commons.wikimedia.org/wiki/File:Couple_of_flower.jpg) by சசிகுமார் காமராஜ் under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), oriented, resized, cropped for comparisons and recompressed. The private photos and comparison crops stay outside release assets.

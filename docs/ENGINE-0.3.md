@@ -216,17 +216,17 @@ New-Item -ItemType Directory -Path $base
 $fit = '.\target\release\examples\evaluate.exe'
 $stock = 'stock=.lab\baseline-0.2.0\bin\evaluate.exe'
 $new = "new=$fit"
-python -B tools\contracts.py "$base\contracts" $fit
-python -B tools\pair_backend.py "$base\verified" $fit
-python -B tools\holdouts.py $run --candidate $fit
-python -B tools\text_holdout.py $run $fit
-python -B tools\lifecycle.py "$base\verified-lifecycle" 'stock=.lab\v03\lifetime02.exe' 'new=target\release\examples\lifetime.exe'
-python -B tools\engine_bench.py "$base\verified-bench" $stock $new --matrix main
-python -B tools\engine_bench.py "$base\verified-art" $stock $new --matrix type
-python -B tools\thumb_check.py "$base\verified-thumbs" .\target\release\examples\thumbnail.exe
-python -B tools\score_runs.py "$base\verified-bench"
-python -B tools\score_runs.py "$base\verified-art"
-python -B tools\report_backend.py $base "$base\reports" --art $run --text $run
+python -B tools\qa\contracts.py "$base\contracts" $fit
+python -B tools\qa\pair_backend.py "$base\verified" $fit
+python -B tools\qa\holdouts.py $run --candidate $fit
+python -B tools\qa\text_holdout.py $run $fit
+python -B tools\qa\lifecycle.py "$base\verified-lifecycle" 'stock=.lab\v03\lifetime02.exe' 'new=target\release\examples\lifetime.exe'
+python -B tools\qa\engine_bench.py "$base\verified-bench" $stock $new --matrix main
+python -B tools\qa\engine_bench.py "$base\verified-art" $stock $new --matrix type
+python -B tools\qa\thumb_check.py "$base\verified-thumbs" .\target\release\examples\thumbnail.exe
+python -B tools\qa\score_runs.py "$base\verified-bench"
+python -B tools\qa\score_runs.py "$base\verified-art"
+python -B tools\qa\report_backend.py $base "$base\reports" --art $run --text $run
 ```
 
 The [desktop workflow](FRONTEND.md) is in design review. The existing Win32 host has been renamed and built. The proposed interaction remains unimplemented. Before any publication, confirm the owner and license, revisit [third-party notices](../CREDITS.md) and separately test the window, keyboard behavior, Explorer entry point and real idle memory.

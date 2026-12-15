@@ -2,7 +2,7 @@
 # Generate once from Windows PowerShell 7. Later QA runs reuse these exact bytes.
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
-$folder = Join-Path $PSScriptRoot '..\.lab\v03\holdouts\fixtures'
+$folder = Join-Path $PSScriptRoot '..\..\.lab\v03\holdouts\fixtures'
 if (Test-Path -LiteralPath $folder) { throw "The holdout fixtures already exist. Reuse them." }
 New-Item -ItemType Directory -Path $folder | Out-Null
 

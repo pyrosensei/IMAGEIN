@@ -1,7 +1,7 @@
 """Read-only Pillow checks of real IMAGEIN CLI exports. Requires the .lab fixtures.
 
 Run from the project root with Python 3.10+ and Pillow with WebP support:
-    python -B tools/contracts.py NEW-DIR path-to-evaluate.exe
+    python -B tools/qa/contracts.py NEW-DIR path-to-evaluate.exe
 
 Only evaluate writes images. Each request gets a fresh directory, even refusals.
 """
@@ -16,7 +16,7 @@ import subprocess
 from PIL import Image, features
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CARD = ROOT / ".lab/Field School.png"
 PHOTO = ROOT / ".lab/Flowers.jpg"
 INK = ROOT / ".lab/Signature.png"

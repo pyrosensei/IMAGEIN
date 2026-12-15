@@ -1,6 +1,6 @@
 """Audit evaluate's CSV with Pillow, NumPy and the optional QA metric binary.
 Only reads images. Writes a separate CSV, never a release artifact.
-Usage: python tools/quality.py DIR [--baseline DIR] [--only auto jpg ...]
+Usage: python tools/qa/quality.py DIR [--baseline DIR] [--only auto jpg ...]
 """
 import argparse
 import csv
@@ -11,7 +11,7 @@ import subprocess
 import numpy as np
 from PIL import Image, ImageOps
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 LAB = ROOT / '.lab'
 METRIC = ROOT / 'target/metric/release/imagein-score.exe'
 INPUTS = {'photo': 'Flowers.jpg', 'pass': 'Field School.png',

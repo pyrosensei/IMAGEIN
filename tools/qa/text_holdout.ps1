@@ -2,7 +2,7 @@
 # The comparison reuses its pinned bytes, even when a local font changes.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-$folder = Join-Path $PSScriptRoot '..\.lab\v03\text-holdout'
+$folder = Join-Path $PSScriptRoot '..\..\.lab\v03\text-holdout'
 $path = Join-Path $folder 'slip.png'
 if (Test-Path -LiteralPath $path) { throw 'Use the existing frozen fixture.' }
 if (-not (Test-Path -LiteralPath $folder)) {

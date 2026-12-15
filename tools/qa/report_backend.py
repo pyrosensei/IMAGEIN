@@ -1,6 +1,6 @@
 """Summarize paired 0.3 QA runs without publishing fixture paths or files.
 
-python -B tools/report_backend.py .lab/v03/checkpoint NEW_FOLDER --art checkpoint --text locked-02
+python -B tools/qa/report_backend.py .lab/v03/checkpoint NEW_FOLDER --art checkpoint --text locked-02
 The run layout is documented in docs/ENGINE-0.3.md. No encodes or rescoring.
 """
 import argparse

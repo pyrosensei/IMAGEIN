@@ -1,8 +1,8 @@
 """Compare two fixed evaluators on an independent, frozen text holdout.
 
 From the project root on Windows, with Pillow, NumPy and the existing metric and crop tools:
-  python -B tools/text_holdout.py --check
-  python -B tools/text_holdout.py RUN-NAME target/release/examples/evaluate.exe
+  python -B tools/qa/text_holdout.py --check
+  python -B tools/qa/text_holdout.py RUN-NAME target/release/examples/evaluate.exe
 
 Use a different run name each time. Inspect blind/ at 100% and record the
 middle/right preference before reading key.csv or pairs.csv. The left panel

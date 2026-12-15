@@ -32,7 +32,7 @@ foreach($key in $rects.Keys){
         if($LASTEXITCODE){throw "Detail check failed"}
     }
 }
-python -B tools\quality.py $dir --baseline $old
+python -B tools\qa\quality.py $dir --baseline $old
 if($LASTEXITCODE){throw "quality audit failed"}
 foreach($item in $before){if((Get-FileHash -LiteralPath $item.Path).Hash -ne $item.Hash){throw "A source changed"}}
 Write-Output $dir

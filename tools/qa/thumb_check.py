@@ -1,5 +1,5 @@
 """Compare decoder-side scaling with full decode in fresh processes.
-Usage: python -B tools/thumb_check.py NEW_DIR path/to/thumbnail.exe
+Usage: python -B tools/qa/thumb_check.py NEW_DIR path/to/thumbnail.exe
 """
 from pathlib import Path
 import csv

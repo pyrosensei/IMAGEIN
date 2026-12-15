@@ -1,6 +1,6 @@
 """Alternate Windows engine builds, one fresh process per case, including save.
 
-python -B tools/engine_bench.py NEW_DIR label=path.exe other=path.exe --matrix jpeg
+python -B tools/qa/engine_bench.py NEW_DIR label=path.exe other=path.exe --matrix jpeg
 Retains every accepted output for independent decoding. No GUI or registry use.
 """
 import argparse
@@ -14,7 +14,7 @@ import statistics
 import subprocess
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 LAB = ROOT / ".lab"
 MIB = 1048576
 class Counters(c.Structure):
