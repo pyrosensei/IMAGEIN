@@ -1,6 +1,6 @@
-"""Read-only Pillow checks of real Fits CLI exports. Requires the .lab fixtures.
+"""Read-only Pillow checks of real IMAGEIN CLI exports. Requires the .lab fixtures.
 
-Run from Fits with Python 3.10+ and Pillow with WebP support:
+Run from the project root with Python 3.10+ and Pillow with WebP support:
     python -B tools/contracts.py NEW-DIR path-to-evaluate.exe
 
 Only evaluate writes images. Each request gets a fresh directory, even refusals.

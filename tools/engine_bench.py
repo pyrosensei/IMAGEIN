@@ -34,7 +34,7 @@ def run(command,profile=""):
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           creationflags=subprocess.CREATE_NO_WINDOW, text=True,
                           encoding="utf-8", errors="replace", cwd=ROOT,
-                          env={**os.environ, "FITS_QA_WEBP":profile}) as p:
+                          env={**os.environ, "IMAGEIN_QA_WEBP":profile}) as p:
         info=Counters()
         info.cb=c.sizeof(info)
         ws=private=commit=0

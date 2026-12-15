@@ -1,5 +1,5 @@
 """Pair the frozen 0.2 results and the current release evaluator, locally.
-Usage from Fits: python -B tools/pair_backend.py NEW_DIR PATH_TO_EVALUATE_EXE
+Usage from the project root: python -B tools/pair_backend.py NEW_DIR PATH_TO_EVALUATE_EXE
 Pillow independently reopens every result. No QA images are written by Python.
 """
 import csv

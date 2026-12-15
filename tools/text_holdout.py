@@ -1,6 +1,6 @@
 """Compare two fixed evaluators on an independent, frozen text holdout.
 
-From Fits on Windows, with Pillow, NumPy and the existing metric and crop tools:
+From the project root on Windows, with Pillow, NumPy and the existing metric and crop tools:
   python -B tools/text_holdout.py --check
   python -B tools/text_holdout.py RUN-NAME target/release/examples/evaluate.exe
 

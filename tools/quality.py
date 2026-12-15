@@ -13,7 +13,7 @@ from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 LAB = ROOT / '.lab'
-METRIC = ROOT / 'target/metric/release/fits-score.exe'
+METRIC = ROOT / 'target/metric/release/imagein-score.exe'
 INPUTS = {'photo': 'Flowers.jpg', 'pass': 'Field School.png',
           'screen': 'dawn.png', 'alpha': 'Signature.png'}
 REGIONS = {'photo': (360, 1000, 1584, 2224), 'pass': (480, 310, 978, 498),

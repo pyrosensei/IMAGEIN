@@ -1,6 +1,6 @@
 """Frozen local QA for six holdouts. Never overwrites fixtures or a prior run.
 
-Run in Fits using Pillow, NumPy, and the compiled scoring and crop helpers.
+Run from the project root using Pillow, NumPy, and the compiled scoring and crop helpers.
   .\\tools\\fixtures-v03.ps1  # once if the synthetic samples are absent
   python -B tools/holdouts.py baseline
   python -B tools/holdouts.py final --candidate target/release/examples/evaluate.exe

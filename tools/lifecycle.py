@@ -1,4 +1,4 @@
-"""Measure retention at session boundaries. Run from a local Fits build.
+"""Measure retention at session boundaries. Run from a local IMAGEIN build.
 python -B tools/lifecycle.py NEW_DIR stock=... new=... [--runs 5]
 """
 from engine_bench import run, samples, hashfile
