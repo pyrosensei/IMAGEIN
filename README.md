@@ -2,6 +2,12 @@
 
 **Resize and compress images for upload**
 
+**[Download the Windows x64 preview](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN-0.3.2-windows-x64.zip)** · [0.3.2 release notes and checksums](https://github.com/pyrosensei/IMAGEIN/releases/tag/v0.3.2) · [Build and packaging guide](tools/PACKAGING.md)
+
+Extract the ZIP and open **IMAGEIN.exe**. This preview is unsigned. Windows may show a warning. First launch starts a tray icon and enables **Start with Windows**. You can uncheck that option in the tray menu. For an offline session without startup changes, run `IMAGEIN.exe --offline --portable`.
+
+For right-click access, choose **File Explorer** in the full editor and add the classic command. On Windows 11 look under **Show more options**. The first-level Windows 11 menu shown on the development PC requires a separately registered package.
+
 Drop in a picture, choose a limit such as **35 KB** and inspect the result before saving a copy. IMAGEIN measures the encoded file, decodes the result and verifies the saved bytes. Pictures are processed on your PC. The desktop preview checks GitHub for new releases. A limit of 35 KB means **fewer than 35,000 bytes**. Check any separate minimum, format and dimension rules on your form.
 
 ## Updates and privacy
