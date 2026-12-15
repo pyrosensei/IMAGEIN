@@ -1,6 +1,9 @@
 # Original fictional fine-print and transparency fixtures. Run from the project root.
 Add-Type -AssemblyName System.Drawing
 New-Item -ItemType Directory -Force .lab | Out-Null
+if ((Test-Path '.lab\Field School.png') -or (Test-Path '.lab\Signature.png')) {
+    throw "Fixture files already exist. Use a fresh checkout to regenerate them."
+}
 function New-Brush($c) { [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml($c)) }
 function Write-Label($s,$x,$y,$px,$color,$family="Segoe UI") {
     $font=[Drawing.Font]::new($family,$px,[Drawing.GraphicsUnit]::Pixel)

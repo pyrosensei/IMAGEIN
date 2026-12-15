@@ -1,17 +1,48 @@
-# Run after tools/fixtures.ps1 from the project root.
+# Run in PowerShell 7 at the project root. The qa feature is excluded from dist.
+param([string]$Out=".lab\captures-$(Get-Date -Format yyyyMMdd-HHmmss)", [string[]]$Only=@(), [switch]$SkipBuild)
 $ErrorActionPreference="Stop"
-cargo build --locked --release --features qa
-if ($LASTEXITCODE) { throw "QA build failed" }
-$cases=[ordered]@{ empty=""; dawn="Field School.png"; compare="Field School.png"; focus="Field School.png"; small="Field School.png"; transparent="Signature.png"; appearance="" }
-$cases["scale"]="Field School.png"
-$cases["saved"]=""
-if(Test-Path .lab\Flowers.jpg){$cases["phone"]="Flowers.jpg";$cases["error"]="Flowers.jpg"}
-foreach($scene in $cases.Keys){
-    $env:FITS_QA=$scene
-    $opts=@{}
-    if($cases[$scene]){$opts.ArgumentList='"'+(Resolve-Path (Join-Path .lab $cases[$scene])).Path+'"'}
-    $p=Start-Process -FilePath "$PWD\target\release\fits.exe" @opts -Wait -PassThru -RedirectStandardError "$PWD\.lab\$scene.log"
-    if($p.ExitCode -or !(Test-Path ".lab\$scene.png")){Get-Content ".lab\$scene.log";throw "Failed $scene"}
-    Write-Output "$scene rendered"
+if(!$SkipBuild){
+    cargo build --release --locked --offline --features qa --bin fits
+    if($LASTEXITCODE){throw "QA build failed"}
 }
-Remove-Item Env:FITS_QA
+$folder=(New-Item -ItemType Directory -Path $Out).FullName
+$inputDir=(New-Item -ItemType Directory -Path "$folder\input").FullName
+$pass="Field School.png"
+Copy-Item -LiteralPath "docs\$pass" -Destination $inputDir
+$cases=[ordered]@{ quick=$pass; inspect=$pass; ready=$pass; compare=$pass; saved=$pass; empty=""; appearance=""; explorer="";
+    original=$pass; dawn=$pass; details=$pass; invalid=$pass; custom=$pass; webp=$pass; error=$pass; bounds=$pass; rapid=$pass;
+    small=$pass; scale=$pass; "quick-small"=$pass; missing="Missing.jpg"; corrupt="Corrupt.png"; multiple=$pass }
+Set-Content -Path "$inputDir\Corrupt.png" -Value 'not a photo'
+if(Test-Path .lab\Signature.png){
+    Copy-Item -LiteralPath .lab\Signature.png -Destination $inputDir
+    $cases['alpha']='Signature.png'
+    $cases['transparent']='Signature.png'
+}
+if(Test-Path .lab\Flowers.jpg){$cases['phone']=(Resolve-Path .lab\Flowers.jpg).Path}
+if(Test-Path .lab\dawn.png){$cases['screen']=(Resolve-Path .lab\dawn.png).Path}
+try{
+    $env:FITS_QA_DIR=$folder
+    foreach($name in $cases.Keys){
+        if($Only.Count -and $name -notin $Only){continue}
+        $env:FITS_QA=$name
+        $opts=@{}
+        if($cases[$name]){
+            $file=$cases[$name]
+            if(![IO.Path]::IsPathFullyQualified($file)){$file=Join-Path $inputDir $file}
+            $argv='"'+$file+'"'
+            if($name -eq 'multiple'){$argv+=' '+$argv}
+            if($name -in @('quick','inspect','saved','error','invalid','original','details','custom','webp','rapid','quick-small','missing','corrupt','multiple','transparent','alpha','bounds')){$argv='--quick '+$argv}
+            $opts.ArgumentList=$argv
+        }
+        $p=Start-Process -FilePath "$PWD\target\release\fits.exe" @opts -PassThru -Wait -RedirectStandardError "$folder\$name.log"
+        if($p.ExitCode -or !(Test-Path "$folder\$name.png")){
+            Get-Content "$folder\$name.log"
+            throw "Failed $name"
+        }
+        Write-Output "$name ok"
+    }
+}finally{
+    Remove-Item -LiteralPath Env:FITS_QA -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath Env:FITS_QA_DIR -ErrorAction SilentlyContinue
+}
+Write-Output $folder
