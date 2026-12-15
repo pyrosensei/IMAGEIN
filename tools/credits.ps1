@@ -11,12 +11,25 @@ $index=foreach($line in $entries){
     $folder=Get-Item "$root\registry\src\*\$name-$ver" | Select-Object -First 1
     if(!$folder){throw "No source for $name"}
     $files=Get-ChildItem -LiteralPath $folder.FullName -File | Where-Object Name -Match '^(licen[cs]e|copying|notice|copyright)'
-    if($name -eq "epaint_default_fonts"){$files=@($files)+@(Get-ChildItem "$($folder.FullName)\fonts\*.txt")}
-    if(!$files){Write-Warning "See upstream license for $name"}
+    if($name -eq "libwebp-sys"){
+        $files=@($files)+@(Get-Item -LiteralPath "$($folder.FullName)\vendor\COPYING","$($folder.FullName)\vendor\PATENTS")
+    }
+    if(!$files){
+        # Three published crates declare SPDX licenses without a bundled
+        # license file. Reference the complete standard text in this bundle.
+        if($name -eq "clipboard-win" -and $lic -eq "BSL-1.0"){
+            $standard=(Get-Item "$root\registry\src\*\error-code-3.4.0\LICENSE"|Select-Object -First 1)
+        }elseif($name -in @("enough","quantette") -and $lic -eq "MIT OR Apache-2.0"){
+            $standard=(Get-Item "$root\registry\src\*\image-0.25.*\LICENSE-APACHE"|Select-Object -First 1)
+        }else{throw "Missing notice for $name"}
+        $contents=(Get-Content -LiteralPath $standard.FullName -Raw).Trim()
+        $notices[$contents]+=" $name-$ver (standard license text)"
+    }
     foreach($file in $files){
         $content=(Get-Content -LiteralPath $file.FullName -Raw).Trim()
-        $notices[$content]+=" $name-$ver/$($file.Name)"
+        $rel=[IO.Path]::GetRelativePath($folder.FullName,$file.FullName).Replace('\','/')
+        $notices[$content]+=" $name-$ver/$rel"
     }
     "$name $ver   $lic   https://crates.io/crates/$name/$ver"
 }
-@("Fits - third-party notices for Windows x64","Includes build dependencies and embedded font notices.","",$index,"",$(foreach($n in $notices.Keys){"---";$notices[$n];"";$n;""})) | Set-Content THIRD-PARTY.txt -Encoding utf8
+@("Fits - third-party notices for Windows x64","Includes build dependencies and the bundled libwebp notices.","This software is based in part on the work of the Independent JPEG Group.","",$index,"",$(foreach($n in $notices.Keys){"---";$notices[$n];"";$n;""})) | Set-Content THIRD-PARTY.txt -Encoding utf8
