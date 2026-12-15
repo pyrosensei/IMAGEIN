@@ -3,6 +3,7 @@ name = "imagein"
 version = "0.3.0"
 edition = "2024"
 publish = false
+license = "MIT"
 description = "Resize and compress images for upload"
 
 [[bin]]

@@ -24,10 +24,10 @@ Resize and compress images for upload. Check your form's format, lower bound,
 pixel dimensions and readability separately. No upload or acceptance check.
 To remove IMAGEIN, first remove its optional Explorer command in the app
 if enabled, then quit and delete the extracted folder. Keep saved images.
-Unsigned. Project owner and license pending. No public release authorized.
+Unsigned development preview. See LICENSE and third-party notices.
 "@ | Set-Content -LiteralPath $readme -Encoding utf8
-Compress-Archive -LiteralPath $exe,$readme,$rust,CREDITS.md,THIRD-PARTY.txt -DestinationPath $portable
-Compress-Archive -LiteralPath .cargo,.gitignore,build.rs,Cargo.toml,Cargo.lock,src,tools,examples,docs,README.md,CREDITS.md,THIRD-PARTY.txt -DestinationPath $source
+Compress-Archive -LiteralPath $exe,$readme,$rust,LICENSE,CREDITS.md,THIRD-PARTY.txt -DestinationPath $portable
+Compress-Archive -LiteralPath .cargo,.gitignore,build.rs,Cargo.toml,Cargo.lock,src,tools,examples,docs,README.md,LICENSE,CREDITS.md,THIRD-PARTY.txt -DestinationPath $source
 $checksums = Join-Path $stage 'SHA256SUMS.txt'
 Get-FileHash -Algorithm SHA256 -LiteralPath $exe,$portable,$source | ForEach-Object {
     "$($_.Hash.ToLowerInvariant())  $([IO.Path]::GetFileName($_.Path))"

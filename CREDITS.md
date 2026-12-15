@@ -8,4 +8,4 @@ The private test input [Couple of flower](https://commons.wikimedia.org/wiki/Fil
 
 The backend checks also read [scikit-image example data](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.chelsea) and development images in local crate caches for webp and jpegli-rs. The private QA directory stays outside release archives. The comparison scripts use Pillow, NumPy and a separate fast-ssim2 executable. None runs in the IMAGEIN engine.
 
-Project ownership and the project license are pending confirmation. The terms of the dependencies remain separate.
+IMAGEIN is maintained by [pyrosensei](https://github.com/pyrosensei) under the [MIT License](LICENSE). The terms of the dependencies remain separate.
