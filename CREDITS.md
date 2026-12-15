@@ -1,6 +1,6 @@
 # IMAGEIN credits and distribution notes
 
-The [0.3 backend](docs/ENGINE-0.3.md) uses Rust, image, zune-jpeg, mozjpeg-rs, png, libwebp through libwebp-sys, fast_image_resize, quantette, sha2 and Windows APIs including WIC. Cargo.lock pins the dependency graph. [THIRD-PARTY.txt](THIRD-PARTY.txt) lists Windows build dependencies and their packaged notices, including libwebp. Regenerate it with `tools/credits.ps1` after a dependency change.
+The [0.3 backend](docs/ENGINE-0.3.md) uses Rust, image, zune-jpeg, mozjpeg-rs, png, libwebp through libwebp-sys, fast_image_resize, quantette, sha2 and Windows APIs including WIC. The desktop release checker uses WinHTTP, semver and serde_json. Cargo.lock pins the dependency graph. [THIRD-PARTY.txt](THIRD-PARTY.txt) lists Windows build dependencies and their packaged notices, including libwebp. Regenerate it with `tools/credits.ps1` after a dependency change.
 
 The separate 0.1 desktop preview uses eframe, egui, jpeg-encoder and rfd. Its archived notices cover the Rust standard library and that build's fonts and dependencies. Windows supplies Segoe UI and Semibold. No Windows font files are distributed. The check mark, print illustration, sample card and fictional signature were drawn for this project. The bars on the sample pass are decorative.
 

@@ -66,6 +66,16 @@ fn icon(sizes: &[u32]) -> Vec<u8> {
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=IMAGEIN_MODERN");
+    for (variable, flag, value) in [
+        ("IMAGEIN_STORE", "imagein_store", "1"),
+        ("IMAGEIN_CHANNEL", "imagein_stable", "stable"),
+    ] {
+        println!("cargo:rerun-if-env-changed={variable}");
+        println!("cargo:rustc-check-cfg=cfg({flag})");
+        if env::var(variable).as_deref() == Ok(value) {
+            println!("cargo:rustc-cfg={flag}");
+        }
+    }
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
