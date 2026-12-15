@@ -1,0 +1,5 @@
+/.tools/
+/target/
+/dist/
+/.lab/
+/local.ps1

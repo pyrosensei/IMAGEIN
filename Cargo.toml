@@ -1,0 +1,18 @@
+[package]
+name = "fits"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Inspect and save a JPEG below a maximum file size on Windows"
+
+[features]
+qa = []
+
+[dependencies]
+eframe = { version = "0.32.3", default-features = false, features = ["glow", "default_fonts"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+jpeg-encoder = { version = "0.6", features = ["simd"] }
+rfd = { version = "0.15", default-features = false }
+
+[profile.release]
+strip = true

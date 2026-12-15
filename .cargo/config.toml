@@ -1,0 +1,4 @@
+# Keep the executable and its import libraries on the same linker family.
+# The stock GNU ld + llvm-dlltool combination crashed at Windows startup.
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-Clink-self-contained=yes","-Clinker=rust-lld","-Clinker-flavor=ld.lld"]
