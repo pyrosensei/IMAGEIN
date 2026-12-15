@@ -1,304 +1,552 @@
-#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
-use eframe::egui::*;
-use fits::{Photo, Proof, limit};
-use std::{
-    path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-        mpsc,
-    },
-    time::{Duration, Instant},
-};
+#![windows_subsystem = "windows"]
+//! Fits for Windows. No persistent settings, background service or network.
+mod dialogs;
+mod native;
+mod paint;
 #[cfg(feature = "qa")]
 mod qa;
+mod timing;
 mod view;
 
-enum Reply {
-    Open(Result<Arc<Photo>, String>),
-    Proof(Result<Arc<Proof>, String>),
-    Saved(Result<PathBuf, String>),
+use fits::{
+    Format, Request, Unit,
+    jobs::{Session, Stage, one_path},
+    parse_limit,
+};
+use paint::Painter;
+use std::{cell::RefCell, collections::BTreeMap, path::PathBuf};
+use view::*;
+use windows_sys::Win32::{
+    Foundation::HWND,
+    UI::WindowsAndMessaging::{PostMessageW, WM_APP},
+};
+
+fn wide(t: &str) -> Vec<u16> {
+    t.encode_utf16().chain([0]).collect()
 }
-struct Fits {
-    path: Option<PathBuf>,
-    saved: Option<PathBuf>,
-    photo: Option<Arc<Photo>>,
-    proof: Option<Arc<Proof>>,
-    source: Option<TextureHandle>,
-    copy: Option<TextureHandle>,
-    generation: Arc<AtomicUsize>,
-    inbox: Option<mpsc::Receiver<Reply>>,
-    due: Option<Instant>,
-    compare: bool,
-    actual: bool,
-    center: Vec2,
-    white: bool,
-    limit: String,
-    error: Option<String>,
-    saving: bool,
-    copied: bool,
+const READY: u32 = WM_APP + 1;
+const REDRAW: u32 = WM_APP + 2;
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Page {
+    Main,
+    Appearance,
+    Details,
+    Explorer,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Zoom {
+    Fit,
+    Copy,
+    Source,
+}
+
+struct App {
+    hwnd: HWND,
+    session: Session,
+    controls: BTreeMap<Id, HWND>,
+    fields: BTreeMap<Id, String>,
+    scene: Scene,
+    painter: RefCell<Painter>,
+    quick: bool,
+    page: Page,
+    return_focus: Id,
     theme: usize,
     accent: usize,
-    appearance: bool,
-    #[cfg(feature = "qa")]
-    qa: qa::Run,
+    scale: f32,
+    scroll: i32,
+    compare: bool,
+    zoom: Zoom,
+    center: (f64, f64),
+    drag: Option<(i32, i32)>,
+    unit: Unit,
+    format: Option<Format>,
+    quality: usize,
+    white: bool,
+    fresh: bool,
+    keep: bool,
+    shrink: bool,
+    notice: Option<String>,
+    notice_ok: bool,
+    last_focus: Id,
 }
-
-impl Fits {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let ctx = &cc.egui_ctx;
-        let mut fonts = FontDefinitions::default();
-        for (name, file) in [("regular", "segoeui.ttf"), ("bold", "seguisb.ttf")] {
-            if let Ok(data) = std::fs::read(
-                PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into()))
-                    .join("Fonts")
-                    .join(file),
-            ) {
-                fonts
-                    .font_data
-                    .insert(name.into(), Arc::new(FontData::from_owned(data)));
-                let mut list = fonts.families[&FontFamily::Proportional].clone();
-                list.insert(0, name.into());
-                let family = if name == "regular" {
-                    FontFamily::Proportional
-                } else {
-                    FontFamily::Name("bold".into())
-                };
-                fonts.families.insert(family, list);
-            }
-        }
-        fonts
-            .families
-            .entry(FontFamily::Name("bold".into()))
-            .or_insert_with(|| vec!["Hack".into()]);
-        ctx.set_fonts(fonts);
-        ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        let mut app = Self {
-            path: None,
-            saved: None,
-            photo: None,
-            proof: None,
-            source: None,
-            copy: None,
-            generation: Arc::default(),
-            inbox: None,
-            due: None,
-            compare: false,
-            actual: false,
-            center: Vec2::splat(0.5),
-            white: false,
-            limit: "200".into(),
-            error: None,
-            saving: false,
-            copied: false,
+impl App {
+    fn new(hwnd: HWND, quick: bool) -> Self {
+        let target = hwnd as usize;
+        Self {
+            hwnd,
+            session: Session::new(move || unsafe {
+                PostMessageW(target as HWND, READY, 0, 0);
+            }),
+            controls: BTreeMap::new(),
+            fields: BTreeMap::from([
+                (MAX, "200".into()),
+                (CUSTOM, "85".into()),
+                (WIDTH, String::new()),
+                (HEIGHT, String::new()),
+            ]),
+            scene: Scene::default(),
+            painter: RefCell::new(Painter::default()),
+            quick,
+            page: Page::Main,
+            return_focus: MAX,
             theme: 0,
             accent: 0,
-            appearance: false,
-            #[cfg(feature = "qa")]
-            qa: qa::Run::default(),
-        };
-        if let Some(path) = std::env::args_os().nth(1) {
-            app.open(ctx, path.into())
-        }
-        app
-    }
-    fn work(
-        &mut self,
-        ctx: &Context,
-        f: impl FnOnce(Arc<AtomicUsize>, usize) -> Reply + Send + 'static,
-    ) {
-        let (tx, rx) = mpsc::channel();
-        self.inbox = Some(rx);
-        let generation = self.generation.clone();
-        let n = generation.fetch_add(1, Ordering::Relaxed) + 1;
-        let wake = ctx.clone();
-        std::thread::spawn(move || {
-            let _ = tx.send(f(generation, n));
-            wake.request_repaint();
-        });
-    }
-    fn reset(&mut self) {
-        self.generation.fetch_add(1, Ordering::Relaxed);
-        self.inbox = None;
-        self.proof = None;
-        self.copy = None;
-        self.error = None;
-        self.saved = None;
-        self.copied = false;
-        self.due = None;
-    }
-    fn open(&mut self, ctx: &Context, path: PathBuf) {
-        if self.saving {
-            return;
-        }
-        self.reset();
-        self.photo = None;
-        self.source = None;
-        self.white = false;
-        self.actual = false;
-        self.compare = false;
-        self.center = Vec2::splat(0.5);
-        self.path = Some(path.clone());
-        self.work(ctx, move |_, _| {
-            Reply::Open(Photo::open(&path).map(Arc::new))
-        });
-    }
-    fn choose(&mut self, ctx: &Context) {
-        if !self.saving
-            && let Some(p) = rfd::FileDialog::new()
-                .add_filter("Picture", &["jpeg", "jpg", "png"])
-                .pick_file()
-        {
-            self.open(ctx, p)
+            scale: 1.,
+            scroll: 0,
+            compare: false,
+            zoom: Zoom::Fit,
+            center: (0.5, 0.5),
+            drag: None,
+            unit: Unit::Kb,
+            format: None,
+            quality: 0,
+            white: false,
+            fresh: false,
+            keep: false,
+            shrink: false,
+            notice: None,
+            notice_ok: false,
+            last_focus: MAX,
         }
     }
-    fn queue(&mut self, ctx: &Context, ms: u64) {
-        if self.saving || self.photo.is_none() {
-            return;
+    fn palette(&self) -> Palette {
+        colors(self.theme, self.accent)
+    }
+    fn filename(&self) -> String {
+        self.session
+            .path
+            .as_deref()
+            .and_then(|p| p.file_name())
+            .map_or_else(|| "Fits".to_owned(), |n| n.to_string_lossy().into_owned())
+    }
+    fn source_info(&self) -> String {
+        if let Some(p) = &self.session.photo {
+            format!(
+                "{} × {} px   ·   {} bytes",
+                p.pixels.width,
+                p.pixels.height,
+                number(p.size)
+            )
+        } else if self.session.stage == Stage::Reading {
+            "Opening picture…".into()
+        } else {
+            "Local image sizing".into()
         }
-        self.reset();
-        if self.needs_white() || limit(&self.limit).is_none() {
-            return;
+    }
+    fn unit_name(&self) -> &'static str {
+        if self.unit == Unit::Mb { "MB" } else { "KB" }
+    }
+    fn quality_label(&self) -> &'static str {
+        if self.format == Some(Format::Png) {
+            "Auto"
+        } else {
+            ["Auto", "Q80", "Q90", "Q"][self.quality]
         }
-        let wait = Duration::from_millis(ms);
-        self.due = Some(Instant::now() + wait);
-        ctx.request_repaint_after(wait);
     }
     fn needs_white(&self) -> bool {
-        self.photo.as_ref().is_some_and(|p| p.transparent) && !self.white
+        self.format == Some(Format::Jpg)
+            && self.session.photo.as_ref().is_some_and(|p| p.pixels.alpha)
     }
-    fn save(&mut self, ctx: &Context) {
-        if self.saving {
-            return;
+    fn has_options(&self) -> bool {
+        self.keep
+            || self.fresh
+            || self.shrink
+            || !self.fields[&WIDTH].is_empty()
+            || !self.fields[&HEIGHT].is_empty()
+    }
+    fn option_summary(&self) -> String {
+        let mut items = vec![];
+        if self.keep {
+            items.push("Keep original dimensions")
         }
-        let (Some(proof), Some(path)) = (self.proof.clone(), &self.path) else {
-            return;
+        if self.fresh {
+            items.push("Fresh copy")
+        }
+        if self.shrink {
+            items.push("PNG resizing")
+        }
+        if !self.fields[&WIDTH].is_empty() || !self.fields[&HEIGHT].is_empty() {
+            items.push("Pixel bounds")
+        }
+        items.join("   ·   ")
+    }
+    fn limit_bytes(&self) -> Option<usize> {
+        parse_limit(&self.fields[&MAX], self.unit).ok()
+    }
+    fn request(&self) -> Result<Request, String> {
+        let ceiling = parse_limit(&self.fields[&MAX], self.unit)?;
+        let numeric = |id: Id| -> Result<Option<u32>, String> {
+            let text = self.fields[&id].trim();
+            if text.is_empty() {
+                return Ok(None);
+            }
+            if text.bytes().all(|c| c.is_ascii_digit())
+                && let Ok(n @ 1..=99999) = text.parse::<u32>()
+            {
+                Ok(Some(n))
+            } else {
+                Err("Use whole pixels from 1 to 99,999, or leave blank.".into())
+            }
         };
-        let name = format!(
-            "{}-under-{}KB.jpg",
-            path.file_stem().unwrap_or_default().to_string_lossy(),
-            self.limit
-        );
-        if let Some(out) = rfd::FileDialog::new()
-            .set_file_name(name)
-            .add_filter("JPEG", &["jpg", "jpeg"])
-            .save_file()
-        {
-            self.write_copy(ctx, proof, out)
+        let quality = if self.format == Some(Format::Png) {
+            None
+        } else {
+            match self.quality {
+                0 => None,
+                1 => Some(80),
+                2 => Some(90),
+                _ => Some(
+                    numeric(CUSTOM)
+                        .ok()
+                        .flatten()
+                        .filter(|n| *n <= 100)
+                        .ok_or("Choose a quality setting from 1 to 100.")?
+                        as u8,
+                ),
+            }
+        };
+        let r = Request {
+            ceiling,
+            quality,
+            format: self.format,
+            max_width: numeric(WIDTH)?,
+            max_height: numeric(HEIGHT)?,
+            keep: self.keep,
+            fresh: self.fresh,
+            white: self.white,
+            shrink_png: self.shrink,
+        };
+        if let Some(p) = &self.session.photo {
+            r.bounds(p.pixels.width, p.pixels.height)?;
+        }
+        Ok(r)
+    }
+    fn open(&mut self, path: Result<PathBuf, String>) {
+        if self.page != Page::Main || self.session.stage == Stage::Saving {
+            return;
+        }
+        self.white = false;
+        self.notice = None;
+        self.center = (0.5, 0.5);
+        self.zoom = Zoom::Fit;
+        self.painter.get_mut().clear();
+        self.session.open(path);
+        self.session.edit(self.request());
+        self.layout();
+        self.focus(MAX, true);
+    }
+    fn edited(&mut self, delayed: bool) {
+        timing::mark("edit");
+        self.notice = None;
+        self.painter.get_mut().clear_result();
+        self.session.edit(self.request());
+        self.debounce(delayed);
+        if !delayed {
+            self.session.begin()
+        }
+        self.layout();
+    }
+    fn edit_changed(&mut self, id: Id) {
+        if self.session.stage == Stage::Saving {
+            return;
+        }
+        let text = self.get_text(id);
+        self.fields.insert(id, text);
+        if id == MAX && self.limit_bytes().is_some() {
+            let t = self.fields[&MAX].trim().to_ascii_lowercase();
+            if t.ends_with("mb") || t.ends_with("kb") {
+                self.unit = if t.ends_with("kb") {
+                    Unit::Kb
+                } else {
+                    Unit::Mb
+                };
+                self.set_text(MAX, t[..t.len() - 2].trim_end());
+                self.to_end(MAX);
+            }
+        }
+        self.edited(true)
+    }
+    fn received(&mut self) {
+        if !self.session.poll() {
+            return;
+        }
+        self.layout();
+        if self.page != Page::Main {
+            return;
+        }
+        if self.session.stage == Stage::Saved {
+            self.focus(DONE, false)
+        } else if self.session.stage == Stage::Ready && self.session.error.is_some() {
+            self.focus(ELSEWHERE, false)
         }
     }
-    fn write_copy(&mut self, ctx: &Context, proof: Arc<Proof>, out: PathBuf) {
-        self.error = None;
-        self.saving = true;
-        self.saved = None;
-        self.copied = false;
-        self.work(ctx, move |_, _| Reply::Saved(proof.save(&out).map(|_| out)));
+    fn activate_page(&mut self, page: Page) {
+        if page != Page::Main {
+            self.return_focus = self.focus_id()
+        }
+        self.page = page;
+        self.scroll = 0;
+        self.drag = None;
+        self.session.cancel_intent();
+        self.layout();
+        self.focus(
+            match page {
+                Page::Details => WIDTH,
+                Page::Appearance => THEME + self.theme as Id,
+                Page::Explorer => BACK,
+                Page::Main => self.return_focus,
+            },
+            false,
+        )
     }
-    fn poll(&mut self, ctx: &Context) {
-        if let Some(rx) = &self.inbox {
-            match rx.try_recv() {
-                Ok(r) => {
-                    self.inbox = None;
-                    self.saving = false;
-                    match r {
-                        Reply::Open(Ok(photo)) => {
-                            self.photo = Some(photo);
-                            self.queue(ctx, 0)
-                        }
-                        Reply::Proof(Ok(proof)) => self.proof = Some(proof),
-                        Reply::Saved(Ok(path)) => self.saved = Some(path),
-                        Reply::Saved(Err(e)) | Reply::Proof(Err(e)) | Reply::Open(Err(e)) => {
-                            self.error = Some(e)
-                        }
+    fn save(&mut self, path: Option<PathBuf>) {
+        if self.page != Page::Main {
+            return;
+        }
+        timing::mark("save");
+        self.notice = None;
+        self.session.save(path);
+        self.layout();
+    }
+    fn enter(&mut self) {
+        if self.page != Page::Main {
+            let id = self.focus_id();
+            if self
+                .scene
+                .node(id)
+                .is_some_and(|n| n.face != Face::Edit && n.interactive())
+            {
+                self.command(id)
+            } else {
+                self.activate_page(Page::Main)
+            }
+            return;
+        }
+        let id = self.focus_id();
+        if self
+            .scene
+            .node(id)
+            .is_some_and(|n| n.interactive() && n.face != Face::Edit)
+        {
+            self.command(id);
+            return;
+        }
+        if self.session.stage == Stage::Saved {
+            self.command(DONE);
+            return;
+        }
+        if self.session.stage == Stage::Empty {
+            self.command(OPEN);
+            return;
+        }
+        self.save(None)
+    }
+    fn choose(&mut self, id: Id, idx: usize) {
+        match id {
+            UNIT => {
+                let old = self.limit_bytes();
+                self.unit = if idx == 0 { Unit::Kb } else { Unit::Mb };
+                if let Some(bytes) = old {
+                    self.set_text(MAX, &max_for(bytes, self.unit));
+                }
+            }
+            FORMAT => {
+                self.format = [
+                    None,
+                    Some(Format::Jpg),
+                    Some(Format::Png),
+                    Some(Format::WebP),
+                ][idx];
+                self.white = false;
+                if self.format == Some(Format::Png) {
+                    self.quality = 0
+                }
+            }
+            QUALITY => self.quality = idx,
+            _ => return,
+        }
+        self.edited(false);
+        if id == QUALITY && idx == 3 {
+            self.focus(CUSTOM, true)
+        } else {
+            self.focus(MAX, true)
+        }
+    }
+    fn command(&mut self, id: Id) {
+        if self.session.stage == Stage::Saving {
+            return;
+        }
+        if self.page != Page::Main && self.scene.node(id).is_none() {
+            return;
+        }
+        if self.scene.node(id).is_some_and(|n| !n.enabled) {
+            return;
+        }
+        let mut edit = false;
+        match id {
+            OPEN | RETRY if self.page == Page::Main => {
+                self.session.cancel_intent();
+                match dialogs::pick(self.hwnd, None) {
+                    Ok(Some(path)) => self.open(Ok(path)),
+                    Ok(None) => {}
+                    Err(e) => self.notify(e, false),
+                }
+            }
+            MODE => {
+                self.quick = !self.quick;
+                self.scroll = 0;
+                self.painter.get_mut().clear();
+                self.resize_mode();
+                self.layout();
+                self.focus(MAX, true);
+            }
+            APPEARANCE => self.activate_page(Page::Appearance),
+            DETAILS => self.activate_page(Page::Details),
+            EXPLORER => self.activate_page(Page::Explorer),
+            BACK => self.activate_page(Page::Main),
+            KEEP => {
+                self.keep = !self.keep;
+                edit = true
+            }
+            FRESH => {
+                self.fresh = !self.fresh;
+                edit = true
+            }
+            SHRINK => {
+                self.shrink = !self.shrink;
+                edit = true
+            }
+            WHITE => {
+                self.white = !self.white;
+                edit = true
+            }
+            RESTART => {
+                self.fresh = true;
+                edit = true
+            }
+            ADD | REMOVE => dialogs::explorer(self.hwnd, id == ADD),
+            UNIT | FORMAT | QUALITY => {
+                let (names, choice): (&[&str], usize) = match id {
+                    UNIT => (
+                        &["KB   ·   1,000 bytes", "MB   ·   1,000,000 bytes"],
+                        usize::from(self.unit == Unit::Mb),
+                    ),
+                    FORMAT => (
+                        &[
+                            "Auto   ·   match content",
+                            "JPG   ·   photos",
+                            "PNG   ·   lossless or indexed",
+                            "WebP   ·   compact",
+                        ],
+                        match self.format {
+                            None => 0,
+                            Some(Format::Jpg) => 1,
+                            Some(Format::Png) => 2,
+                            Some(Format::WebP) => 3,
+                        },
+                    ),
+                    _ => (
+                        &[
+                            "Auto   ·   balance detail and size",
+                            "80",
+                            "90",
+                            "Custom   ·   1 to 100",
+                        ],
+                        self.quality,
+                    ),
+                };
+                if let Some(n) = dialogs::menu(self.hwnd, self.controls[&id], names, choice) {
+                    self.choose(id, n)
+                }
+            }
+            SAVE => self.save(None),
+            ELSEWHERE => {
+                if let (Some(copy), Some(src)) = (&self.session.proof, &self.session.photo)
+                    && !copy.original
+                {
+                    let default = src.path.with_file_name(copy.suggested(&src.path, 1));
+                    match dialogs::pick(self.hwnd, Some((&default, copy.format))) {
+                        Ok(Some(path)) => self.save(Some(path)),
+                        Ok(None) => {}
+                        Err(e) => self.notify(e, false),
                     }
                 }
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    self.saving = false;
-                    self.inbox = None;
-                    self.error = Some("Could not process this file.".into())
+            }
+            COPY => {
+                if let Some(path) = &self.session.saved {
+                    match path.to_str().map(clipboard_win::set_clipboard_string) {
+                        Some(Ok(())) => self.notify("Path copied.".into(), true),
+                        _ => self.notify("Clipboard is busy. Try Copy path again.".into(), false),
+                    }
                 }
-                _ => {}
+            }
+            SHOW => {
+                if let Some(path) = &self.session.saved
+                    && dialogs::reveal(path).is_err()
+                {
+                    self.notify("Cannot show that file. Try Copy path.".into(), false)
+                }
+            }
+            DONE => self.close(),
+            COMPARE => {
+                self.compare = !self.compare;
+                if self.zoom == Zoom::Source {
+                    self.zoom = Zoom::Copy
+                }
+                self.layout()
+            }
+            FIT | ACTUAL | NATIVE => {
+                self.zoom = match id {
+                    FIT => Zoom::Fit,
+                    NATIVE => Zoom::Source,
+                    _ => Zoom::Copy,
+                };
+                self.layout()
+            }
+            i if (PRESET..PRESET + 4).contains(&i) => {
+                self.unit = Unit::Kb;
+                self.set_text(MAX, &PRESETS[(i - PRESET) as usize].to_string());
+                edit = true
+            }
+            i if (THEME..THEME + 3).contains(&i) => {
+                self.theme = (i - THEME) as usize;
+                self.color_title();
+                self.layout()
+            }
+            i if (ACCENT..ACCENT + 4).contains(&i) => {
+                self.accent = (i - ACCENT) as usize;
+                self.layout()
+            }
+            _ => {}
+        }
+        if edit {
+            self.edited(false);
+            if (PRESET..PRESET + 4).contains(&id) || id == RESTART {
+                self.focus(MAX, true)
             }
         }
-        if let Some(due) = self.due {
-            if due > Instant::now() {
-                ctx.request_repaint_after(due.saturating_duration_since(Instant::now()));
-                return;
-            }
-            self.due = None;
-            if let (Some(photo), Some(max)) = (self.photo.clone(), limit(&self.limit)) {
-                let white = self.white;
-                self.work(ctx, move |g, id| {
-                    Reply::Proof(
-                        photo
-                            .fit(max, white, || g.load(Ordering::Relaxed) != id)
-                            .map(Arc::new),
-                    )
-                });
-            }
-        }
+    }
+    fn notify(&mut self, message: String, ok: bool) {
+        self.notice = Some(message);
+        self.notice_ok = ok;
+        self.layout()
     }
 }
 
-impl eframe::App for Fits {
-    #[cfg(feature = "qa")]
-    fn raw_input_hook(&mut self, _: &Context, input: &mut RawInput) {
-        qa::input(self, input)
+fn main() {
+    let mut args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|s| s == "--timings") {
+        args.remove(0);
+        timing::start()
     }
-    fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        if self.saving && ctx.input(|i| i.viewport().close_requested()) {
-            ctx.send_viewport_cmd(ViewportCommand::CancelClose)
-        }
-        self.poll(ctx);
-        if !self.saving {
-            if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().and_then(|d| d.path.clone()))
-            {
-                self.open(ctx, p)
-            }
-            if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::O)) {
-                self.choose(ctx)
-            }
-            if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::S)) {
-                self.save(ctx)
-            }
-            if ctx.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::Q)) {
-                ctx.send_viewport_cmd(ViewportCommand::Close)
-            }
-        }
-        #[cfg(feature = "qa")]
-        qa::step(self, ctx);
-        self.draw(ctx);
+    let quick = args.first().is_some_and(|s| s == "--quick");
+    if quick {
+        args.remove(0);
     }
-}
-fn main() -> eframe::Result {
-    let icon = IconData {
-        rgba: (0..64 * 64)
-            .flat_map(|i| {
-                let (x, y) = (i % 64i32, i / 64);
-                if (x - 32).abs().max((y - 32).abs()) > 27
-                    && (x - 32).abs().min((y - 32).abs()) > 23
-                {
-                    [0, 0, 0, 0]
-                } else if ((13..=27).contains(&x) && (y - x - 17).abs() < 6)
-                    || ((27..=51).contains(&x) && (y + x - 71).abs() < 6)
-                {
-                    [255, 255, 255, 255]
-                } else {
-                    [74, 67, 217, 255]
-                }
-            })
-            .collect(),
-        width: 64,
-        height: 64,
+    let path = if !args.is_empty() || quick {
+        Some(one_path(args.into_iter().map(PathBuf::from).collect()))
+    } else {
+        None
     };
-    let options = eframe::NativeOptions {
-        viewport: ViewportBuilder::default()
-            .with_icon(icon)
-            .with_inner_size([974., 628.])
-            .with_min_inner_size([760., 556.])
-            .with_drag_and_drop(true),
-        centered: true,
-        ..Default::default()
-    };
-    eframe::run_native("Fits", options, Box::new(|cc| Ok(Box::new(Fits::new(cc)))))
+    native::run(quick, path);
 }

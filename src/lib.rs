@@ -1,292 +1,214 @@
-//! A Fit is always made from decoded, orientation-corrected source pixels.
-//! Never resample a prior attempt. The bytes decoded for proofing go to disk unchanged.
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbImage, imageops::FilterType};
-use jpeg_encoder::{ColorType, Encoder};
+//! Local, cancellable still-image compression. The UI and evaluator share this code.
+use sha2::{Digest, Sha256};
 use std::{
-    borrow::Cow,
-    fs,
-    io::{Cursor, Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
-pub struct Photo {
-    pub pixels: RgbImage,
-    pub size: usize,
-    pub transparent: bool,
-}
-pub struct Proof {
-    pub pixels: RgbImage,
-    pub bytes: Vec<u8>,
-    pub quality: u8,
-    ceiling: usize,
-}
+mod codecs;
+pub mod integration;
+pub mod jobs;
+mod limits;
+mod pixels;
+mod score;
+mod search;
+mod store;
+pub use limits::{Request, Unit, display_limit, filename_limit, parse_limit};
+pub use pixels::{Crop, Pixels};
+pub use store::ensure_original;
 
-pub fn limit(text: &str) -> Option<usize> {
-    if !text.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+fn test_dir(name: &str) -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let base = std::path::absolute("target/fixtures").unwrap();
+    std::fs::create_dir_all(&base).unwrap();
+    loop {
+        let path = base.join(format!(
+            "{name}-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        match std::fs::create_dir(&path) {
+            Ok(()) => return path,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => panic!("{e}"),
+        }
     }
-    text.parse::<usize>()
-        .ok()
-        .filter(|n| (1..=99999).contains(n))
-        .map(|n| n * 1000)
 }
 
-impl Photo {
-    pub fn open(path: &Path) -> Result<Self, String> {
-        let mut bytes = Vec::new();
-        const MAX: u64 = 64 * 1024 * 1024;
-        fs::File::open(path)
-            .and_then(|f| f.take(MAX + 1).read_to_end(&mut bytes))
-            .map_err(|_| "Could not read this file. Check its location and permissions.")?;
-        if bytes.len() as u64 > MAX {
-            return Err("Choose a file under 64 MiB.".into());
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Format {
+    Jpg,
+    Png,
+    WebP,
+}
+impl Format {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Jpg => "JPG",
+            Self::Png => "PNG",
+            Self::WebP => "WebP",
         }
-        let format = image::guess_format(&bytes).map_err(|_| "Choose a JPEG or PNG image.")?;
-        if !matches!(format, ImageFormat::Jpeg | ImageFormat::Png) {
-            return Err("Choose a JPEG or PNG image.".into());
+    }
+    pub fn ext(self) -> &'static str {
+        match self {
+            Self::Jpg => "jpg",
+            Self::Png => "png",
+            Self::WebP => "webp",
         }
-        if format == ImageFormat::Png
-            && image::codecs::png::PngDecoder::new(Cursor::new(&bytes))
-                .is_ok_and(|d| d.is_apng().unwrap_or(true))
-        {
-            return Err("Choose a still PNG. Animation would be lost.".into());
+    }
+    pub fn image(self) -> image::ImageFormat {
+        match self {
+            Self::Jpg => image::ImageFormat::Jpeg,
+            Self::Png => image::ImageFormat::Png,
+            Self::WebP => image::ImageFormat::WebP,
         }
-        let size = bytes.len();
-        let damaged = "Could not decode this picture. Try a different JPEG or PNG.";
-        let mut decoder = ImageReader::with_format(Cursor::new(bytes), format)
-            .into_decoder()
-            .map_err(|_| damaged)?;
-        let (w, h) = decoder.dimensions();
-        if w.max(h) > 8192 || u64::from(w) * u64::from(h) > 32_000_000 {
-            return Err("Choose up to 32 MP and 8192 pixels per edge.".into());
-        }
-        let rotation = decoder
-            .orientation()
-            .map_err(|_| "Could not read the photo orientation.")?;
-        let mut img = DynamicImage::from_decoder(decoder).map_err(|_| damaged)?;
-        img.apply_orientation(rotation);
-        let mut transparent = false;
-        let pixels = if img.color().has_alpha() {
-            let mut rgba = img.into_rgba8();
-            for p in rgba.pixels_mut() {
-                let alpha = u32::from(p[3]);
-                if alpha < 255 {
-                    transparent = true;
-                    for c in &mut p.0[..3] {
-                        *c = (255 - ((255 - u32::from(*c)) * alpha + 127) / 255) as u8;
-                    }
-                }
-            }
-            DynamicImage::ImageRgba8(rgba).into_rgb8()
-        } else {
-            img.into_rgb8()
-        };
-        Ok(Self {
-            pixels,
-            size,
-            transparent,
+    }
+    pub fn matches(self, path: &Path) -> bool {
+        path.extension().and_then(|x| x.to_str()).is_some_and(|e| {
+            e.eq_ignore_ascii_case(self.ext())
+                || self == Self::Jpg && e.eq_ignore_ascii_case("jpeg")
         })
     }
+}
+pub struct Photo {
+    pub path: PathBuf,
+    pub pixels: Arc<Pixels>,
+    pub size: usize,
+    pub format: Format,
+    hash: [u8; 32],
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Encoding {
+    Original,
+    Lossless,
+    NearLossless(u8),
+    Palette(u16),
+    Quality(u8),
+}
 
-    /// Keep dimensions until even the quality floor fails. A conservative
-    /// area estimate avoids repeated encodes of multi-megapixel images.
-    pub fn fit(
-        &self,
-        ceiling: usize,
-        white: bool,
-        cancel: impl Fn() -> bool,
-    ) -> Result<Proof, String> {
-        if self.transparent && !white {
-            return Err("JPEG needs a solid background.".into());
-        }
-        let (w, h) = self.pixels.dimensions();
-        let longest = w.max(h);
-        let floor = longest.min(256);
-        let mut edge = longest;
-        loop {
-            if cancel() {
-                return Err("Cancelled".into());
-            }
-            let scaled = |v: u32| ((v * edge + longest / 2) / longest).max(1);
-            let pixels = if edge == longest {
-                Cow::Borrowed(&self.pixels)
-            } else {
-                Cow::Owned(image::imageops::resize(
-                    &self.pixels,
-                    scaled(w),
-                    scaled(h),
-                    FilterType::Triangle,
-                ))
-            };
-            let encode = |q: u8| -> Result<Vec<u8>, String> {
-                if cancel() {
-                    return Err("Cancelled".into());
-                }
-                let mut out = Vec::new();
-                Encoder::new(&mut out, q)
-                    .encode(
-                        &pixels,
-                        pixels.width() as u16,
-                        pixels.height() as u16,
-                        ColorType::Rgb,
-                    )
-                    .map_err(|_| "Could not encode this image.")?;
-                Ok(out)
-            };
-            let mut quality = 55;
-            let mut bytes = encode(quality)?;
-            if bytes.len() < ceiling {
-                let mut upper = 96;
-                while quality + 1 < upper {
-                    let q = (quality + upper) / 2;
-                    let trial = encode(q)?;
-                    if trial.len() < ceiling {
-                        bytes = trial;
-                        quality = q
-                    } else {
-                        upper = q
-                    }
-                }
-                let decoded = image::load_from_memory_with_format(&bytes, ImageFormat::Jpeg)
-                    .map_err(|_| "JPEG check failed.")?
-                    .into_rgb8();
-                if decoded.dimensions() != pixels.dimensions() {
-                    return Err("JPEG dimensions changed unexpectedly.".into());
-                }
-                return Ok(Proof {
-                    pixels: decoded,
-                    bytes,
-                    quality,
-                    ceiling,
-                });
-            }
-            if edge == floor {
-                return Err(
-                    "Too small for a readable copy. Raise the limit or try a simpler picture."
-                        .into(),
-                );
-            }
-            let ratio = (ceiling as f64 / bytes.len() as f64).sqrt() * 0.94;
-            edge = ((edge as f64 * ratio) as u32).clamp(floor, edge - 1);
+pub struct Proof {
+    pub pixels: Arc<Pixels>,
+    bytes: Vec<u8>,
+    pub original: bool,
+    pub format: Format,
+    pub encoding: Encoding,
+    pub request: Request,
+    pub size: usize,
+    input_hash: [u8; 32],
+    input_path: PathBuf,
+}
+impl Proof {
+    pub fn bytes(&self) -> Option<&[u8]> {
+        (!self.original).then_some(&self.bytes)
+    }
+    pub fn setting(&self) -> String {
+        match self.encoding {
+            Encoding::Original => "Original".into(),
+            Encoding::NearLossless(q) => format!("Near-lossless {q}"),
+            Encoding::Palette(n) => format!("{n} colors"),
+            Encoding::Quality(q) => format!("Q{q}"),
+            Encoding::Lossless => "Lossless".into(),
         }
     }
 }
 
-impl Proof {
-    pub fn save(&self, path: &Path) -> Result<(), String> {
-        if !path
-            .extension()
-            .and_then(|s| s.to_str())
-            .is_some_and(|s| s.eq_ignore_ascii_case("jpg") || s.eq_ignore_ascii_case("jpeg"))
-        {
-            return Err("Choose a new .jpg or .jpeg filename.".into());
-        }
-        if self.bytes.len() >= self.ceiling {
-            return Err("Size check failed.".into());
-        }
-        let mut file = fs::File::create_new(path).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AlreadyExists {
-                "File already exists. Choose a new name."
-            } else {
-                "Cannot create file here. Choose another folder."
-            }
-        })?;
-        file.write_all(&self.bytes)
-            .and_then(|_| file.sync_all())
-            .map_err(|_| "Write failed. An incomplete copy may remain.")?;
-        drop(file);
-        let saved = fs::read(path).map_err(|_| "Cannot verify the saved file.")?;
-        if saved != self.bytes
-            || !image::load_from_memory_with_format(&saved, ImageFormat::Jpeg).is_ok_and(|im| {
-                im.width() == self.pixels.width() && im.height() == self.pixels.height()
-            })
-        {
-            return Err("Saved copy failed verification. Do not use it.".into());
-        }
+pub(crate) fn check(cancel: &AtomicBool) -> Result<(), String> {
+    if cancel.load(Ordering::Relaxed) {
+        Err("Cancelled".into())
+    } else {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn noise() -> Photo {
-        let mut seed = 23u32;
-        let pixels = RgbImage::from_fn(600, 400, |_, _| {
-            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            let [_, r, g, b] = seed.to_be_bytes();
-            image::Rgb([r, g, b])
-        });
-        Photo {
-            pixels,
-            size: 0,
-            transparent: false,
+impl Photo {
+    pub fn open(path: &Path) -> Result<Self, String> {
+        let data = store::read_input(path)?;
+        let size = data.len();
+        let hash = Sha256::digest(&data).into();
+        let (pixels, format) = Pixels::decode(&data)?;
+        Ok(Self {
+            path: path.to_path_buf(),
+            size,
+            hash,
+            format,
+            pixels: Arc::new(pixels),
+        })
+    }
+    pub fn unchanged(&self) -> bool {
+        store::read_input(&self.path).is_ok_and(|data| {
+            data.len() == self.size && <[u8; 32]>::from(Sha256::digest(&data)) == self.hash
+        })
+    }
+    pub fn fit(&self, request: Request, cancel: &AtomicBool) -> Result<Proof, String> {
+        check(cancel)?;
+        let src = &self.pixels;
+        let (w, h) = request.bounds(src.width, src.height)?;
+        if !request.fresh
+            && request.quality.is_none()
+            && request.format.is_none_or(|f| f == self.format)
+            && self.format.matches(&self.path)
+            && self.size < request.ceiling
+            && src.dims() == (w, h)
+        {
+            return Ok(Proof {
+                pixels: self.pixels.clone(),
+                bytes: Vec::new(),
+                size: self.size,
+                original: true,
+                format: self.format,
+                encoding: Encoding::Original,
+                request,
+                input_hash: self.hash,
+                input_path: self.path.clone(),
+            });
         }
-    }
-    #[test]
-    fn decimal_ceiling() {
-        assert_eq!(limit("200"), Some(200000));
-        for s in ["", "0", "+200", "3.2", "-1", "99999999999999999999999"] {
-            assert_eq!(limit(s), None)
+        if request.format == Some(Format::Jpg) && src.alpha && !request.white {
+            return Err("JPEG needs a solid background. Choose white or keep transparency with PNG or WebP.".into());
         }
-    }
-    #[test]
-    fn strict_boundary() {
-        let photo = noise();
-        let a = photo.fit(999999, false, || false).unwrap();
-        let b = photo.fit(a.bytes.len(), false, || false).unwrap();
-        assert!(b.bytes.len() < a.bytes.len());
-        assert_eq!(b.pixels.dimensions(), (600, 400))
-    }
-    #[test]
-    fn no_crop() {
-        let p = noise().fit(30000, false, || false).unwrap();
-        assert!(p.bytes.len() < 30000);
-        let (w, h) = p.pixels.dimensions();
-        assert!(w < 600 && (w * 2).abs_diff(h * 3) <= 2);
-    }
-    #[test]
-    fn impossible_and_cancel() {
-        assert!(noise().fit(1000, false, || false).is_err());
-        assert!(noise().fit(200000, false, || true).is_err());
-    }
-    #[test]
-    fn alpha_requires_consent() {
-        let mut photo = noise();
-        photo.transparent = true;
-        assert!(photo.fit(200000, false, || false).is_err());
-        let checked = photo.fit(200000, true, || false).unwrap();
-        assert_eq!(
-            checked.pixels,
-            image::load_from_memory(&checked.bytes).unwrap().into_rgb8()
-        );
-    }
-    #[test]
-    fn jpeg_extension_required() {
-        assert!(
-            noise()
-                .fit(200000, false, || false)
-                .unwrap()
-                .save(Path::new("wrong.png"))
-                .is_err()
-        );
-    }
-    #[test]
-    fn protect_existing() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
-        fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(format!("fits-test-{}.jpg", std::process::id()));
-        let photo = noise();
-        let first = photo.fit(200000, false, || false).unwrap();
-        first.save(&path).unwrap();
-        assert!(
-            photo
-                .fit(50000, false, || false)
-                .unwrap()
-                .save(&path)
-                .is_err()
-        );
-        assert_eq!(fs::read(&path).unwrap(), first.bytes);
-        fs::remove_file(path).unwrap();
+        let result = search::fit(src, request, w.max(h), cancel)?;
+        check(cancel)?;
+        if result.bytes.len() >= request.ceiling || result.bytes.is_empty() {
+            return Err("Output did not pass the size check.".into());
+        }
+        let (decoded, format) = Pixels::decode(&result.bytes)?;
+        if format != result.format
+            || decoded.dims() != result.dims
+            || decoded.width > w
+            || decoded.height > h
+            || (request.keep && decoded.dims() != src.dims())
+        {
+            return Err("The copy did not pass verification.".into());
+        }
+        if src.alpha
+            && format != Format::Jpg
+            && src.dims() == decoded.dims()
+            && (!decoded.alpha
+                || !src
+                    .data
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(decoded.data.as_chunks::<4>().0)
+                    .all(|(a, b)| a[3] == b[3]))
+        {
+            return Err("Transparency changed. No copy was made.".into());
+        }
+        check(cancel)?;
+        Ok(Proof {
+            pixels: Arc::new(decoded),
+            size: result.bytes.len(),
+            bytes: result.bytes,
+            original: false,
+            format,
+            encoding: result.encoding,
+            request,
+            input_hash: self.hash,
+            input_path: self.path.clone(),
+        })
     }
 }

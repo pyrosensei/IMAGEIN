@@ -1,119 +1,253 @@
-//! Optional local screenshot harness. Excluded from normal builds.
-//! Set FITS_QA to a scene name and pass the image as the first CLI argument.
-use super::*;
-#[derive(Default)]
-pub struct Run {
-    frame: usize,
-    ready: usize,
-    requested: bool,
+//! Opt-in integration scenes, compiled out of the portable binary. This
+//! exercises our own window only. It never opens Explorer or the registry.
+use crate::{
+    native::{client, read, update},
+    *,
+};
+use fits::jobs::Stage;
+use std::{
+    cell::Cell,
+    fs,
+    path::Path,
+    ptr::{null, null_mut},
+    time::Instant,
+};
+use windows_sys::Win32::{Graphics::Gdi::*, Storage::Xps::PrintWindow, UI::WindowsAndMessaging::*};
+
+pub const TIMER: usize = 907;
+thread_local! {
+    static STEP:Cell<u8>=const{Cell::new(0)};
+    static SINCE:Cell<Option<Instant>>=const{Cell::new(None)};
 }
-// Exercise the app's egui drop and pointer paths without automating Windows.
-pub fn input(app: &Fits, raw: &mut RawInput) {
-    let Ok(scene) = std::env::var("FITS_QA") else {
-        return;
-    };
-    if scene == "saved" && app.qa.frame == 0 {
-        raw.dropped_files.push(DroppedFile {
-            path: Some(".lab/Field School.png".into()),
-            ..Default::default()
-        });
+fn capture(hwnd: HWND, destination: &Path) -> Result<(), String> {
+    let r = client(hwnd);
+    let mut bmi = BITMAPINFO::default();
+    bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+    bmi.bmiHeader.biWidth = r.w;
+    bmi.bmiHeader.biHeight = -r.h;
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    if r.w < 1 || r.h < 1 {
+        return Err("Empty test window".into());
     }
-    if scene == "compare" && app.proof.is_some() && (1..=4).contains(&app.qa.ready) {
-        let pos = if app.qa.ready <= 2 {
-            pos2(83., 593.)
-        } else {
-            pos2(504., 373.)
+    let pixels = unsafe {
+        let dc = GetDC(hwnd);
+        let memory = CreateCompatibleDC(dc);
+        let mut data = null_mut();
+        let bitmap = CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut data, null_mut(), 0);
+        if data.is_null() {
+            return Err("No pixels".into());
+        }
+        let old = SelectObject(memory, bitmap);
+        // Request a client-only print of our own native window. No desktop
+        // capture, no unrelated applications or screen coordinates.
+        let ok = PrintWindow(hwnd, memory, 1 | 2);
+        GdiFlush();
+        let raw = std::slice::from_raw_parts(data.cast::<u8>(), (r.w * r.h * 4) as usize);
+        let mut rgb = Vec::with_capacity((r.w * r.h * 3) as usize);
+        for bgra in raw.as_chunks::<4>().0 {
+            rgb.extend([bgra[2], bgra[1], bgra[0]]);
+        }
+        SelectObject(memory, old);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+        ReleaseDC(hwnd, dc);
+        if ok == 0 {
+            return Err("PrintWindow failed".into());
+        }
+        rgb
+    };
+    if destination.exists() {
+        return Err("Use a new capture folder.".into());
+    }
+    image::save_buffer(
+        destination,
+        &pixels,
+        r.w as u32,
+        r.h as u32,
+        image::ColorType::Rgb8,
+    )
+    .map_err(|e| e.to_string())
+}
+pub fn start(hwnd: HWND) {
+    if std::env::var_os("FITS_QA").is_some() {
+        SINCE.set(Some(Instant::now()));
+        unsafe {
+            SetTimer(hwnd, TIMER, 50, None);
+        }
+    }
+}
+fn edit(app: &mut App, text: &str) {
+    app.set_text(MAX, text);
+    app.edit_changed(MAX)
+}
+fn setup(a: &mut App, name: &str) {
+    match name {
+        "quick" | "saved" | "inspect" | "compare" | "screen" | "scale" | "small"
+        | "quick-small" | "bounds" | "focus" | "rapid" => edit(a, "137 KB"),
+        "error" => edit(a, "1"),
+        "invalid" => edit(a, "1.20.1 MB"),
+        "transparent" => a.choose(FORMAT, 1),
+        "webp" => a.choose(FORMAT, 3),
+        "custom" => {
+            a.choose(FORMAT, 1);
+            a.choose(QUALITY, 3);
+        }
+        "details" => a.command(DETAILS),
+        "appearance" => {
+            a.command(APPEARANCE);
+            a.command(THEME + 2);
+            a.command(ACCENT + 2);
+        }
+        "explorer" => a.command(EXPLORER),
+        "dawn" => {
+            a.command(APPEARANCE);
+            a.command(THEME + 2);
+            a.command(ACCENT + 3);
+            a.command(BACK);
+        }
+        "original" => edit(a, "1.5 MB"),
+        "phone" | "empty" | "ready" | "alpha" | "missing" | "multiple" | "corrupt" => {}
+        _ => panic!("Unknown scene {name}"),
+    }
+    if name == "compare" || name == "screen" {
+        a.command(APPEARANCE);
+        a.command(THEME + 1);
+        a.command(ACCENT + 1);
+        a.command(BACK);
+        a.command(COMPARE);
+        a.command(ACTUAL);
+        a.center = (0.638, 0.636);
+    }
+    if name == "phone" {
+        a.command(COMPARE);
+        a.command(ACTUAL);
+        a.center = (0.495, 0.47);
+    }
+    if name == "bounds" {
+        a.command(DETAILS);
+        a.set_text(WIDTH, "500");
+        a.edit_changed(WIDTH);
+        a.command(KEEP);
+        a.command(BACK);
+    }
+    if name == "inspect" {
+        assert!(a.quick);
+        a.command(MODE);
+        assert!(!a.quick);
+    }
+    if name == "rapid" {
+        for n in 1..30 {
+            edit(a, &format!("{} KB", n * 20));
+            a.save(None);
+        }
+        edit(a, "137 KB");
+        assert!(!a.session.queued());
+    }
+    if matches!(name, "scale" | "small" | "quick-small") {
+        let (width, height, dpi) = match name {
+            "scale" => (1430, 945, 1.5),
+            "small" => (1180, 706, 1.5),
+            _ => (912, 638, 2.0),
         };
-        raw.events.retain(|e| {
-            !matches!(
-                e,
-                Event::PointerMoved(_) | Event::PointerGone | Event::PointerButton { .. }
-            )
-        });
-        raw.events.push(Event::PointerMoved(pos));
-        if app.qa.ready % 2 == 1 {
-            return;
+        a.scale = dpi;
+        unsafe {
+            SetWindowPos(
+                a.hwnd,
+                null_mut(),
+                0,
+                0,
+                width,
+                height,
+                SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE,
+            );
         }
-        for pressed in [true, false] {
-            raw.events.push(Event::PointerButton {
-                pos,
-                button: PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            });
-        }
+    }
+    a.layout();
+    if a.page == Page::Main && name != "custom" {
+        a.focus(MAX, true)
     }
 }
-pub fn step(app: &mut Fits, ctx: &Context) {
-    let Ok(scene) = std::env::var("FITS_QA") else {
-        return;
-    };
-    app.qa.frame += 1;
-    if app.qa.frame == 1 {
-        match scene.as_str() {
-            "compare" => {
-                app.theme = 1;
-                app.accent = 1;
-            }
-            "small" => {
-                app.theme = 1;
-                ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(760., 556.)));
-            }
-            "dawn" => {
-                app.theme = 2;
-                app.accent = 2;
-            }
-            "error" => {
-                app.limit = "1".into();
-                app.queue(ctx, 0);
-            }
-            "scale" => ctx.set_pixels_per_point(1.5),
-            "focus" => ctx.memory_mut(|m| m.request_focus(Id::new("limit"))),
-            "appearance" => {
-                app.theme = 2;
-                app.appearance = true
-            }
-            _ => {}
+fn check(app: &App, name: &str) {
+    let s = &app.session;
+    match name {
+        "missing" | "multiple" | "corrupt" | "error" | "invalid" | "transparent" | "bounds" => {
+            assert_eq!(s.stage, Stage::Error)
         }
+        "empty" | "explorer" | "appearance" => assert_eq!(s.stage, Stage::Empty),
+        "saved" => assert_eq!(s.stage, Stage::Saved),
+        _ => assert_eq!(s.stage, Stage::Ready, "{:?}", s.error),
     }
-    if scene == "saved"
-        && !app.qa.requested
-        && let Some(proof) = app.proof.clone()
-    {
-        app.qa.requested = true;
-        let dir = PathBuf::from(format!(".lab/run-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        app.write_copy(ctx, proof, dir.join("Field School-under-200KB.jpg"));
-    }
-    if app.inbox.is_none() && app.due.is_none() {
-        app.qa.ready += 1;
-    }
-    if app.qa.ready == 6 {
-        if scene == "saved" {
-            assert!(app.saved.is_some())
+    if let Some(p) = &s.proof {
+        assert!(p.size < p.request.ceiling);
+        assert!(s.photo.as_ref().unwrap().unchanged());
+        if matches!(name, "original" | "alpha") {
+            assert!(p.original)
         }
-        if scene == "compare" {
-            assert!(app.compare, "compare button must select the split view");
-            assert!(app.actual, "zoom click must reach the preview")
+        if matches!(name, "rapid" | "quick" | "inspect" | "saved") {
+            assert_eq!(p.request.ceiling, 137000)
         }
-        ctx.send_viewport_cmd(ViewportCommand::Screenshot(UserData::default()))
-    }
-    for event in ctx.input(|i| i.events.clone()) {
-        if let Event::Screenshot { image, .. } = event {
-            let data: Vec<u8> = image.pixels.iter().flat_map(|pix| pix.to_array()).collect();
-            image::save_buffer(
-                format!(".lab/{scene}.png"),
-                &data,
-                image.width() as u32,
-                image.height() as u32,
-                image::ColorType::Rgba8,
+        if name == "saved" {
+            assert_eq!(
+                fs::read(s.saved.as_ref().unwrap()).unwrap(),
+                p.bytes().unwrap()
             )
-            .unwrap();
-            ctx.send_viewport_cmd(ViewportCommand::Close)
+        }
+        if name == "custom" {
+            assert_eq!(p.request.quality, Some(85))
         }
     }
-    if app.qa.frame > 500 {
-        ctx.send_viewport_cmd(ViewportCommand::Close)
+    if name == "appearance" {
+        assert!(app.scene.node(OPEN).is_none() && app.scene.node(SAVE).is_none());
     }
-    ctx.request_repaint_after(Duration::from_millis(25));
+    if name == "rapid" {
+        assert!(s.saved.is_none())
+    }
+    for node in &app.scene.nodes {
+        assert!(node.r.h > 0 && node.r.w > 0, "empty control {}", node.id);
+    }
+}
+pub fn step(hwnd: HWND) {
+    let name = std::env::var("FITS_QA").unwrap();
+    let tick = STEP.get();
+    if tick == 0 {
+        update(|a| setup(a, &name));
+        STEP.set(1);
+        return;
+    }
+    if SINCE.get().unwrap().elapsed().as_secs() > 45 {
+        panic!("test timed out {name}")
+    }
+    let stage = read(|a| a.session.stage).unwrap();
+    if matches!(
+        stage,
+        Stage::Editing | Stage::Preparing | Stage::Reading | Stage::Saving
+    ) {
+        return;
+    }
+    if name == "saved" && stage == Stage::Ready {
+        update(|a| a.save(None));
+        return;
+    }
+    if tick < 3 {
+        STEP.set(tick + 1);
+        return;
+    }
+    unsafe {
+        KillTimer(hwnd, TIMER);
+        RedrawWindow(
+            hwnd,
+            null(),
+            null_mut(),
+            RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW,
+        );
+    }
+    read(|a| check(a, &name));
+    let out = PathBuf::from(std::env::var_os("FITS_QA_DIR").expect("FITS_QA_DIR required"));
+    capture(hwnd, &out.join(format!("{name}.png"))).unwrap();
+    eprintln!("scene {name} ok");
+    unsafe {
+        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    }
 }
