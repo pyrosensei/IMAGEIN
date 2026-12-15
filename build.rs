@@ -1,11 +1,10 @@
 //! Build Windows resources from original geometry, without external icon assets.
 use std::{env, fs, path::PathBuf, process::Command};
 
-fn icon() -> Vec<u8> {
-    let sizes = [16u32, 24, 32, 48, 64, 128];
+fn icon(sizes: &[u32]) -> Vec<u8> {
     let mut out = vec![0, 0, 1, 0, sizes.len() as u8, 0];
     let mut bodies = Vec::new();
-    for size in sizes {
+    for &size in sizes {
         let mut bmp = Vec::<u8>::new();
         for value in [
             40u32,
@@ -66,16 +65,28 @@ fn icon() -> Vec<u8> {
 }
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=IMAGEIN_MODERN");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    fs::write(out.join("IMAGEIN.ico"), icon()).unwrap();
+    fs::write(out.join("IMAGEIN.ico"), icon(&[16, 24, 32, 48, 64, 128])).unwrap();
+    let manifest = if env::var("IMAGEIN_MODERN").as_deref() == Ok("1") {
+        assert_eq!(env::var("TARGET").unwrap(), "x86_64-pc-windows-gnu");
+        println!("cargo:rerun-if-changed=modern/IMAGEIN.manifest");
+        fs::copy("modern/IMAGEIN.manifest", out.join("IMAGEIN.manifest")).unwrap();
+        for size in [44, 50, 150] {
+            fs::write(out.join(format!("logo-{size}.ico")), icon(&[size])).unwrap();
+        }
+        "1 24 \"IMAGEIN.manifest\"\n"
+    } else {
+        ""
+    };
     let version = env!("CARGO_PKG_VERSION");
     let tuple = version.replace('.', ",");
     let rc = format!(
         r#"101 ICON "IMAGEIN.ico"
-1 VERSIONINFO
+{manifest}1 VERSIONINFO
 FILEVERSION {tuple},0
 PRODUCTVERSION {tuple},0
 FILETYPE 1
