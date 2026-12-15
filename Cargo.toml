@@ -8,7 +8,7 @@ description = "Resize and compress images for upload"
 
 [[bin]]
 name = "IMAGEIN"
-path = "src/main.rs"
+path = "src/desktop/main.rs"
 
 [features]
 qa = []

@@ -117,12 +117,12 @@ The Rust library prepares a **proof** for the desktop editor. It ties one source
 
 | Layer | Responsibility | Source |
 | --- | --- | --- |
-| Windows host | Parse launch modes, route keyboard and pointer input, paint native controls at the current DPI. | [main](src/main.rs) · [native](src/native.rs) · [view](src/view.rs) · [paint](src/paint.rs) · [dialogs](src/dialogs.rs) |
-| Editor and worker | Map a crop to upright pixels, cancel stale requests and load detail on demand. | [editor](src/editor.rs) · [selection](src/editor/selection.rs) · [jobs](src/jobs.rs) · [preview](src/preview.rs) |
+| Windows host | Parse launch modes, route keyboard and pointer input, paint native controls at the current DPI. | [main](src/desktop/main.rs) · [native](src/desktop/native.rs) · [view](src/desktop/view.rs) · [paint](src/desktop/paint.rs) · [dialogs](src/desktop/dialogs.rs) |
+| Editor and worker | Map a crop to upright pixels, cancel stale requests and load detail on demand. | [editor](src/desktop/editor.rs) · [selection](src/desktop/editor/selection.rs) · [jobs](src/jobs.rs) · [preview](src/preview.rs) |
 | Input | Recognize the container, validate dimensions and metadata, decode and apply orientation. | [input](src/input.rs) · [JPEG validation](src/jpeg/validate.rs) · [pixels](src/pixels.rs) |
 | Processing | Plan bounds, select an encoder, measure trials and assess detail. | [limits](src/limits.rs) · [geometry](src/geometry.rs) · [search](src/search.rs) · [codecs](src/codecs.rs) · [scoring](src/score.rs) |
 | Output | Check format, dimensions, transparency and size, then verify the file on disk. | [proof](src/lib.rs) · [storage](src/store.rs) |
-| Windows integration | Handle appearance, sign-in, the notification area, Explorer and release notices separately. | [appearance](src/appearance.rs) · [tray](src/tray.rs) · [classic verb](src/integration.rs) · [modern DLL](explorer/src/lib.rs) · [updates](src/updates.rs) |
+| Windows integration | Handle appearance, sign-in, the notification area, Explorer and release notices separately. | [appearance](src/desktop/appearance.rs) · [tray](src/desktop/tray.rs) · [classic verb](src/integration.rs) · [modern DLL](explorer/src/lib.rs) · [updates](src/desktop/updates.rs) |
 
 <details>
 <summary><strong>01 &nbsp; A responsive window with a bounded preview</strong></summary>
@@ -183,7 +183,7 @@ The classic Explorer command uses a managed editor copy under `%LOCALAPPDATA%\IM
 
 The independent tray process offers **Open IMAGEIN**, **Open image…**, **Start with Windows** and **Exit tray**. Closing the editor releases its image data. Exiting the tray leaves open editors and the sign-in preference alone.
 
-The GitHub build checks for releases using a short-lived [WinHTTP worker](src/updates/http.rs). It considers up to 20 recent releases, skips drafts and compares semantic versions. Preview builds include newer prereleases. The Store prototype excludes this client, tray startup and classic registration. [Packaging and distribution channels](tools/PACKAGING.md) are separate from the image engine.
+The GitHub build checks for releases using a short-lived [WinHTTP worker](src/desktop/updates/http.rs). It considers up to 20 recent releases, skips drafts and compares semantic versions. Preview builds include newer prereleases. The Store prototype excludes this client, tray startup and classic registration. [Packaging and distribution channels](tools/PACKAGING.md) are separate from the image engine.
 
 </details>
 
