@@ -1,127 +1,164 @@
-//! A single decoder/encoder thread per window. One pending job and one completed
-//! answer are the entire mailbox. A burst of 100 drops can't queue 100 buffers.
-use crate::{Photo, Proof, Request, ensure_original};
+//! A single active job, one pending request and one answer per window. Worker
+//! threads drain bursts and then exit. Editing invalidates the old output now,
+//! while begin() is called only on the host debounce event or explicit intent.
+use crate::{
+    Photo, Preview, Proof, Recipe, Request, SaveIntent, Saved, Source,
+    metrics::{self, Metrics},
+};
 use std::{
     path::PathBuf,
     sync::{
-        Arc, Condvar, Mutex,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
 };
 
+type Original = Arc<Photo<Preview>>;
+type Output = Arc<Proof<Preview>>;
 enum Task {
     Read(PathBuf),
-    Fit(Arc<Photo>, Request),
-    Save(Arc<Photo>, Arc<Proof>, Option<PathBuf>),
+    Fit(Source, Option<Original>, Recipe),
+    Save(Original, Output, SaveIntent),
 }
 enum Reply {
-    Read(Arc<Photo>),
-    Fit(Arc<Proof>),
-    Saved(PathBuf),
+    Read(Source),
+    Fit(Option<Original>, Result<Output, String>),
+    Saved(Saved),
+    Stale(String),
 }
 impl Task {
     fn run(self, flag: &AtomicBool) -> Result<Reply, String> {
         match self {
-            Self::Read(path) => Photo::open(&path).map(|p| Reply::Read(Arc::new(p))),
-            Self::Fit(photo, r) => photo.fit(r, flag).map(|p| Reply::Fit(Arc::new(p))),
-            Self::Save(photo, p, None) if p.original => {
-                ensure_original(&photo)?;
-                Ok(Reply::Saved(photo.path.clone()))
+            Self::Read(path) => Source::inspect(&path, flag).map(Reply::Read),
+            Self::Fit(src, mut cache, r) => {
+                let proof = src
+                    .prepare_cached(r, flag, &mut cache)
+                    .map(|pair| pair.proof);
+                Ok(Reply::Fit(cache, proof))
             }
-            Self::Save(photo, p, dest) => p.save(&photo, dest.as_deref()).map(Reply::Saved),
+            Self::Save(photo, proof, intent) => match proof.save_as(&photo, intent, flag) {
+                Ok(saved) => Ok(Reply::Saved(saved)),
+                // A cancelled save can return to Ready only while this
+                // original still matches the preview. Check on the worker.
+                Err(_) if !photo.unchanged() => Ok(Reply::Stale(crate::input::CHANGED.into())),
+                Err(e) => Err(e),
+            },
         }
     }
 }
 #[derive(Default)]
 struct Slot {
     next: Option<(u64, Task, Arc<AtomicBool>)>,
-    result: Option<(u64, Result<Reply, String>)>,
+    result: Option<(u64, Result<Reply, String>, Metrics)>,
+    running: bool,
     exit: bool,
 }
 struct Worker {
-    shared: Arc<(Mutex<Slot>, Condvar)>,
+    shared: Arc<Mutex<Slot>>,
     serial: u64,
     flag: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    wake: Arc<Mutex<Box<dyn Fn() + Send>>>,
 }
-
 impl Worker {
     fn new(wake: impl Fn() + Send + 'static) -> Self {
-        let shared = Arc::new((Mutex::new(Slot::default()), Condvar::new()));
-        let queue = Arc::clone(&shared);
-        let handle = thread::Builder::new()
-            .name("Fits image worker".into())
-            .stack_size(4 * 1024 * 1024)
-            .spawn(move || {
-                let (slot, cv) = &*queue;
-                loop {
-                    let (serial, task, cancel) = {
-                        let guard = slot.lock().unwrap();
-                        let mut job = cv
-                            .wait_while(guard, |s| s.next.is_none() && !s.exit)
-                            .unwrap();
-                        if job.exit {
-                            return;
-                        }
-                        job.next.take().unwrap()
-                    };
-                    let reply =
-                        std::panic::catch_unwind(|| task.run(&cancel)).unwrap_or_else(|_| {
-                            Err("This picture could not be processed. Try another file.".into())
-                        });
-                    {
-                        let mut state = slot.lock().unwrap();
-                        if state.exit {
-                            return;
-                        }
-                        if cancel.load(Ordering::Acquire) {
-                            continue;
-                        }
-                        state.result = Some((serial, reply));
-                    }
-                    wake()
-                }
-            })
-            .expect("start image worker");
         Self {
-            shared,
+            shared: Default::default(),
             serial: 0,
             flag: Arc::new(AtomicBool::new(false)),
-            thread: Some(handle),
+            thread: None,
+            wake: Arc::new(Mutex::new(Box::new(wake))),
         }
     }
     fn replace(&mut self, task: Option<Task>) {
         self.flag.store(true, Ordering::Release);
         self.serial = self.serial.wrapping_add(1);
         self.flag = Arc::new(AtomicBool::new(false));
-        let (slot, cv) = &*self.shared;
-        let mut s = slot.lock().unwrap();
-        s.result = None;
-        s.next = task.map(|task| (self.serial, task, self.flag.clone()));
-        cv.notify_one();
+        {
+            let mut s = self.shared.lock().unwrap();
+            s.result = None;
+            s.next = task.map(|t| (self.serial, t, self.flag.clone()));
+            if s.next.is_none() || s.running {
+                return;
+            }
+            s.running = true;
+        }
+        if let Some(done) = self.thread.take() {
+            let _ = done.join();
+        }
+        let shared = self.shared.clone();
+        let wake = self.wake.clone();
+        let launched = thread::Builder::new()
+            .name("Fits image job".into())
+            .stack_size(4 * 1024 * 1024)
+            .spawn(move || {
+                loop {
+                    let (serial, task, cancel) = {
+                        let mut s = shared.lock().unwrap();
+                        if s.exit {
+                            s.running = false;
+                            return;
+                        }
+                        if let Some(t) = s.next.take() {
+                            t
+                        } else {
+                            s.running = false;
+                            return;
+                        }
+                    };
+                    let saving = matches!(&task, Task::Save(..));
+                    metrics::reset();
+                    let reply = std::panic::catch_unwind(|| task.run(&cancel))
+                        .unwrap_or_else(|_| Err("Unable to process this file.".into()));
+                    {
+                        let mut s = shared.lock().unwrap();
+                        if s.exit {
+                            s.running = false;
+                            return;
+                        }
+                        if !saving && cancel.load(Ordering::Acquire) {
+                            continue;
+                        }
+                        s.result = Some((serial, reply, metrics::current()));
+                    }
+                    (wake.lock().unwrap())();
+                }
+            });
+        match launched {
+            Ok(handle) => self.thread = Some(handle),
+            Err(_) => {
+                let mut s = self.shared.lock().unwrap();
+                s.next = None;
+                s.running = false;
+                s.result = Some((
+                    self.serial,
+                    Err("Cannot start the image job.".into()),
+                    Metrics::default(),
+                ));
+                drop(s);
+                (self.wake.lock().unwrap())();
+            }
+        }
     }
-    fn take(&mut self) -> Option<Result<Reply, String>> {
-        let (serial, reply) = self.shared.0.lock().unwrap().result.take()?;
-        (serial == self.serial).then_some(reply)
+    fn take(&mut self) -> Option<(Result<Reply, String>, Metrics)> {
+        let (serial, reply, m) = self.shared.lock().unwrap().result.take()?;
+        (serial == self.serial).then_some((reply, m))
     }
 }
 impl Drop for Worker {
     fn drop(&mut self) {
         self.flag.store(true, Ordering::Release);
         {
-            let (slot, cv) = &*self.shared;
-            let mut s = slot.lock().unwrap();
+            let mut s = self.shared.lock().unwrap();
             s.exit = true;
             s.next = None;
-            cv.notify_one();
         }
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
     }
 }
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stage {
     Empty,
@@ -138,8 +175,14 @@ pub struct Session {
     worker: Worker,
     pub stage: Stage,
     pub path: Option<PathBuf>,
-    pub photo: Option<Arc<Photo>>,
-    pub proof: Option<Arc<Proof>>,
+    pub source: Option<Source>,
+    pub photo: Option<Original>,
+    pub proof: Option<Output>,
+    pub recipe: Result<Recipe, String>,
+    // A partially typed limit must never reset a crop or a lossless request.
+    retained: Option<(crate::Geometry, bool)>,
+    pub recovery: Option<PathBuf>,
+    pub last_job: Metrics,
     pub saved: Option<PathBuf>,
     pub error: Option<String>,
     pub request: Result<Request, String>,
@@ -153,6 +196,11 @@ impl Session {
             worker: Worker::new(wake),
             stage: Stage::Empty,
             path: None,
+            source: None,
+            recipe: Ok(Recipe::default()),
+            retained: Some(Default::default()),
+            recovery: None,
+            last_job: Default::default(),
             photo: None,
             proof: None,
             saved: None,
@@ -166,6 +214,7 @@ impl Session {
         self.generation = self.generation.wrapping_add(1);
         self.save_when_ready = None;
         self.proof = None;
+        self.recovery = None;
         self.saved = None;
         self.error = None;
     }
@@ -175,7 +224,18 @@ impl Session {
         }
         self.clear();
         self.path = None;
+        self.source = None;
         self.photo = None;
+        // A crop and permission to flatten belong to one source only.
+        self.retained = Some((
+            Default::default(),
+            self.retained.is_some_and(|(_, lossless)| lossless),
+        ));
+        if let Ok(r) = &mut self.recipe {
+            r.geometry = Default::default();
+            r.request.white = false;
+            self.request = Ok(r.request)
+        }
         match path {
             Ok(path) => {
                 self.path = Some(path.clone());
@@ -189,40 +249,61 @@ impl Session {
             }
         }
     }
-    /// Invalidate synchronously, even when we delay the next encode while typing.
     pub fn edit(&mut self, request: Result<Request, String>) {
-        if self.stage == Stage::Saving {
+        let Some((geometry, lossless)) = self.retained else {
+            // Correct the incomplete geometry first with a full recipe.
+            return;
+        };
+        self.update(request.map(|request| Recipe {
+            request,
+            geometry,
+            lossless,
+        }))
+    }
+    pub fn edit_recipe(&mut self, recipe: Result<Recipe, String>) {
+        if self.locked() {
             return;
         }
-        self.request = request;
+        self.retained = recipe.as_ref().ok().map(|r| (r.geometry, r.lossless));
+        self.update(recipe)
+    }
+    fn locked(&self) -> bool {
+        self.stage == Stage::Saving || self.stage == Stage::Saved && self.source.is_none()
+    }
+    fn update(&mut self, recipe: Result<Recipe, String>) {
+        if self.locked() {
+            return;
+        }
+        self.request = recipe.clone().map(|r| r.request);
+        self.recipe = recipe;
         let old_error = self.error.take();
         self.clear();
-        // A new constraint does not invalidate a decode of the same source.
         if self.stage == Stage::Reading {
             return;
         }
-        if self.photo.is_none() {
+        if self.source.is_none() {
             self.error = old_error;
             return;
         }
         self.worker.replace(None);
         self.stage = Stage::Editing;
-        if let Err(e) = &self.request {
+        if let Err(e) = &self.recipe {
             self.error = Some(e.clone());
-            self.stage = Stage::Error;
+            self.stage = Stage::Error
         }
     }
     pub fn begin(&mut self) {
         if self.stage != Stage::Editing {
             return;
         }
-        match (&self.photo, &self.request) {
-            (Some(photo), Ok(r)) => {
-                self.worker.replace(Some(Task::Fit(photo.clone(), *r)));
+        match (&self.source, &self.recipe) {
+            (Some(src), Ok(recipe)) => {
+                self.worker
+                    .replace(Some(Task::Fit(src.clone(), self.photo.clone(), *recipe)));
                 self.stage = Stage::Preparing;
             }
-            (_, Err(e)) => {
-                self.error = Some(e.clone());
+            (_, Err(message)) => {
+                self.error = Some(message.clone());
                 self.stage = Stage::Error;
             }
             _ => {}
@@ -234,12 +315,35 @@ impl Session {
     pub fn cancel_intent(&mut self) {
         self.save_when_ready = None
     }
+    pub fn cancel(&mut self) {
+        self.cancel_intent();
+        if self.stage == Stage::Saving {
+            // Preserve completion delivery if the commit already won the race.
+            self.worker.flag.store(true, Ordering::Release);
+            return;
+        }
+        self.worker.replace(None);
+        self.clear();
+        self.photo = None;
+        self.source = None;
+        self.path = None;
+        self.stage = Stage::Empty
+    }
     pub fn save(&mut self, path: Option<PathBuf>) {
+        self.save_intent(
+            path.map(SaveIntent::Elsewhere)
+                .unwrap_or(SaveIntent::Beside),
+        )
+    }
+    pub fn save_intent(&mut self, intent: SaveIntent) {
+        // A newer destination always revokes a queued sibling save. Save-as
+        // and replace require an actual ready proof before they can commit.
+        self.cancel_intent();
         if matches!(
             self.stage,
             Stage::Editing | Stage::Reading | Stage::Preparing
-        ) && path.is_none()
-            && self.request.is_ok()
+        ) && matches!(&intent, SaveIntent::Beside)
+            && self.recipe.is_ok()
         {
             self.save_when_ready = Some(self.generation);
             self.begin();
@@ -251,38 +355,64 @@ impl Session {
         let (Some(photo), Some(proof)) = (&self.photo, &self.proof) else {
             return;
         };
-        if self.request.as_ref().ok() != Some(&proof.request) || proof.original && path.is_some() {
+        if self.recipe.as_ref().ok() != Some(&proof.recipe)
+            || self.request.as_ref().ok() != Some(&proof.request)
+            || proof.original && !matches!(&intent, SaveIntent::Beside)
+        {
             return;
         }
         self.error = None;
         self.stage = Stage::Saving;
         self.worker
-            .replace(Some(Task::Save(photo.clone(), proof.clone(), path)));
+            .replace(Some(Task::Save(photo.clone(), proof.clone(), intent)));
     }
     pub fn poll(&mut self) -> bool {
-        let Some(reply) = self.worker.take() else {
+        let Some((reply, m)) = self.worker.take() else {
             return false;
         };
+        self.last_job = m;
         match reply {
-            Ok(Reply::Read(photo)) => {
-                self.photo = Some(photo);
+            Ok(Reply::Read(input)) => {
+                self.source = Some(input);
                 self.stage = Stage::Editing;
                 self.begin();
             }
-            Ok(Reply::Fit(proof)) => {
-                if self.request.as_ref().ok() != Some(&proof.request) {
-                    return false;
-                }
-                self.proof = Some(proof);
-                self.stage = Stage::Ready;
-                if self.queued() {
-                    self.save_when_ready = None;
-                    self.save(None);
+            Ok(Reply::Fit(photo, result)) => {
+                self.photo = photo;
+                match result {
+                    Ok(proof) if self.recipe.as_ref().ok() == Some(&proof.recipe) => {
+                        self.proof = Some(proof);
+                        self.stage = Stage::Ready;
+                        if self.queued() {
+                            self.save_when_ready = None;
+                            self.save(None);
+                        }
+                    }
+                    Ok(_) => return false,
+                    Err(e) => {
+                        self.error = Some(e);
+                        self.save_when_ready = None;
+                        self.stage = Stage::Error
+                    }
                 }
             }
-            Ok(Reply::Saved(path)) => {
-                self.saved = Some(path);
+            Ok(Reply::Saved(saved)) => {
+                self.saved = Some(saved.path);
+                self.recovery = saved.recovery;
                 self.stage = Stage::Saved;
+                if self.recovery.is_some() {
+                    self.photo = None;
+                    self.proof = None;
+                    self.source = None;
+                }
+            }
+            Ok(Reply::Stale(e)) => {
+                self.clear();
+                self.error = Some(e);
+                self.proof = None;
+                self.source = None;
+                self.photo = None;
+                self.stage = Stage::Error;
             }
             Err(e) => {
                 self.error = Some(e);

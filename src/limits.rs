@@ -1,5 +1,7 @@
 //! All limits are exclusive, decimal and expressed as integer bytes internally.
 use crate::Format;
+pub(crate) const INPUT_MAX: usize = 64 * 1024 * 1024;
+pub(crate) const OUTPUT_CEILING_MAX: usize = 100_000_000;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Unit {
     #[default]
@@ -48,7 +50,7 @@ pub fn parse_limit(text: &str, unit: Unit) -> Result<usize, String> {
             .and_then(|v| v.checked_add(usize::from(c - b'0')))
             .ok_or(INVALID)?;
     }
-    if !(1_000..=100_000_000).contains(&bytes) {
+    if !(1_000..=OUTPUT_CEILING_MAX).contains(&bytes) {
         return Err(INVALID.into());
     }
     Ok(bytes)
@@ -108,7 +110,7 @@ impl Default for Request {
 }
 impl Request {
     pub fn bounds(self, w: u32, h: u32) -> Result<(u32, u32), String> {
-        if !(1_000..=100_000_000).contains(&self.ceiling) {
+        if !(1_000..=OUTPUT_CEILING_MAX).contains(&self.ceiling) {
             return Err(INVALID.into());
         }
         if self.quality.is_some_and(|q| !(1..=100).contains(&q)) {

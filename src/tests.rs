@@ -18,6 +18,150 @@ fn alpha(dir: &Path) -> Photo {
     Photo::open(&path).unwrap()
 }
 #[test]
+fn proof_checks_the_resized_alpha_for_both_lossy_and_lossless_exports() {
+    let dir = test_dir("downscaled-alpha");
+    let p = alpha(&dir);
+    let input = p.identity();
+    let cancel = AtomicBool::new(false);
+    for format in [Format::Png, Format::WebP] {
+        let r = Request {
+            format: Some(format),
+            quality: (format == Format::WebP).then_some(80),
+            max_width: Some(117),
+            fresh: true,
+            ..Default::default()
+        };
+        let recipe: Recipe = r.into();
+        let plan = recipe.plan(p.pixels.width, p.pixels.height).unwrap();
+        let out = fit(&p, r);
+        let (w, h) = out.pixels.dims();
+        assert_eq!(w, 117);
+        let resized = p.pixels.resized(w, h, None).unwrap();
+        let expected: Vec<_> = resized.data.chunks_exact(4).map(|px| px[3]).collect();
+        assert!(out.pixels.alpha);
+        assert!(out.pixels.data.chunks_exact(4).map(|px| px[3]).eq(expected));
+        // Simulate a bad encoder returning an opaque frame instead of
+        // preserving the alpha from the exact scaled input.
+        let mut bad = search::Candidate::new(
+            &resized,
+            format,
+            out.encoding,
+            out.bytes().unwrap().to_vec(),
+        );
+        bad.expected_alpha = None;
+        assert!(
+            input
+                .finish(recipe, plan, bad, Some(&p.pixels), false, &cancel)
+                .err()
+                .unwrap()
+                .contains("Transparency")
+        );
+    }
+    assert!(p.unchanged());
+}
+
+#[test]
+fn simple_color_text_can_use_a_verified_exact_palette() {
+    let path = test_dir("exact-index").join("colored.png");
+    let color = [
+        [250u8, 249, 248],
+        [25, 38, 76],
+        [159, 0, 121],
+        [31, 81, 255],
+        [0, 114, 79],
+    ];
+    let image = image::RgbImage::from_fn(345, 185, |x, y| {
+        let ink = x % 13 < 2 && y % 17 > 7;
+        image::Rgb(
+            color[if ink {
+                1 + ((y / 17 + x / 13) % 4) as usize
+            } else {
+                0
+            }],
+        )
+    });
+    image.save(&path).unwrap();
+    let src = Photo::open(&path).unwrap();
+    assert_eq!(score::artwork(&src.pixels), score::Artwork::FewColors);
+    for format in [None, Some(Format::Png), Some(Format::WebP)] {
+        let proof = fit(
+            &src,
+            Request {
+                ceiling: 3_500,
+                fresh: true,
+                format,
+                ..Default::default()
+            },
+        );
+        assert_eq!(proof.pixels, src.pixels);
+        assert_eq!(proof.encoding, Encoding::Lossless);
+        assert_eq!(proof.format, format.unwrap_or(Format::Png));
+        if format.is_none() {
+            assert_eq!(proof.bytes().unwrap()[25], 3);
+        }
+        assert!(proof.size < 3_500);
+        assert_eq!(
+            Photo::open(&proof.save(&src, None).unwrap())
+                .unwrap()
+                .pixels,
+            src.pixels
+        );
+    }
+    assert!(src.unchanged());
+}
+
+#[test]
+fn indexed_webp_is_a_measured_lossy_candidate_never_a_lossless_claim() {
+    let pixels = Pixels::packed(
+        320,
+        200,
+        false,
+        (0..64_000)
+            .flat_map(|i| {
+                if (i * 37 % 79) < 15 {
+                    [i as u8, (i / 17) as u8, (i / 31) as u8]
+                } else {
+                    [242, 249, 245]
+                }
+            })
+            .collect(),
+    );
+    let stop = AtomicBool::new(false);
+    let (bytes, count) = codecs::webp_palette(&pixels, 30_000, 36_000, &stop)
+        .unwrap()
+        .unwrap();
+    assert!(!bytes.is_empty() && bytes.len() < 30_000 && count <= 16);
+    let (decoded, fmt) = Pixels::decode(&bytes).unwrap();
+    assert_eq!(fmt, Format::WebP);
+    assert_eq!(decoded.dims(), pixels.dims());
+    assert_ne!(decoded, pixels);
+    assert!(codecs::webp_palette(&pixels, 30_000, 36_000, &AtomicBool::new(true)).is_err());
+}
+
+#[test]
+fn colored_edge_metric_sees_both_axes_and_ignores_row_wrap() {
+    let plain = Pixels::packed(160, 160, false, [255, 0, 0].repeat(160 * 160));
+    for across in [false, true] {
+        let mut pixels = plain.data.clone();
+        for (i, pixel) in pixels.chunks_exact_mut(3).enumerate() {
+            if if across { i / 160 == 71 } else { i % 160 == 71 } {
+                pixel.copy_from_slice(&[0, 0, 255]);
+            }
+        }
+        let line = Pixels::packed(160, 160, false, pixels);
+        assert_eq!(score::stroke_error(&line, &line), 0.);
+        assert_eq!(score::stroke_error(&line, &plain), 1.);
+    }
+    let ramp = Pixels::packed(
+        160,
+        160,
+        false,
+        (0..160 * 160).flat_map(|i| [(i % 160) as u8; 3]).collect(),
+    );
+    assert_eq!(score::stroke_error(&ramp, &plain), 0.);
+}
+
+#[test]
 fn reject_bad_inputs_and_early_stop() {
     let dir = test_dir("reject");
     assert!(Photo::open(&dir.join("none")).is_err());
@@ -356,7 +500,8 @@ fn staging_validation_failure_only_cleans_our_file() {
     let dir = test_dir("staging");
     let source = source(&dir);
     let mut bad = fit(&source, Request::default());
-    bad.bytes.truncate(30);
+    Arc::make_mut(&mut bad.bytes).truncate(30);
+    bad.size = bad.bytes.len();
     let unrelated = dir.join(".fits-999-1.tmp");
     fs::write(&unrelated, b"belongs to someone else").unwrap();
     assert!(bad.save(&source, None).is_err());
@@ -383,6 +528,7 @@ fn two_windows_compete_for_a_sibling_safely() {
 #[test]
 fn downscale_alpha_cannot_add_a_black_fringe() {
     let src = Pixels {
+        detail: None,
         width: 4,
         height: 1,
         alpha: true,
@@ -397,6 +543,7 @@ fn downscale_alpha_cannot_add_a_black_fringe() {
 #[test]
 fn png_stream_success_and_exclusive_limit() {
     let p = Pixels {
+        detail: None,
         width: 1800,
         height: 1400,
         data: vec![92; 1800 * 1400 * 3],
@@ -457,4 +604,390 @@ fn never_change_a_fixed_quality_or_a_locked_dimension() {
         );
         assert_eq!(locked.pixels.dims(), original.pixels.dims());
     }
+}
+#[test]
+fn explicit_preview_is_bounded_and_never_authorizes_a_save() {
+    let dir = test_dir("previews");
+    let photo = source(&dir);
+    let stop = AtomicBool::new(false);
+    let src = Source::inspect(&photo.path, &stop).unwrap();
+    let thumbnail = src.thumbnail(208, &stop).unwrap();
+    assert_eq!(thumbnail.pixels.edge(), 208);
+    assert!(src.thumbnail(0, &stop).is_err());
+    assert!(src.thumbnail(1025, &stop).is_err());
+    let pair = src
+        .prepare(
+            Request {
+                ceiling: 137000,
+                ..Default::default()
+            }
+            .into(),
+            &stop,
+        )
+        .unwrap();
+    assert_eq!(pair.photo.pixels.dims(), photo.pixels.dims());
+    assert!(pair.photo.pixels.retained_pixel_bytes() <= 384 * 384 * 4);
+    assert!(pair.proof.pixels.retained_pixel_bytes() <= 384 * 384 * 4);
+    let roi = Some((250., 182., 80., 32.));
+    let expected = photo.pixels.resized(80, 32, roi).unwrap();
+    assert_eq!(pair.photo.pixels.resized(80, 32, roi).unwrap(), expected);
+    let (output, _) = Pixels::decode(pair.proof.bytes().unwrap()).unwrap();
+    let expected = output.resized(80, 32, roi).unwrap();
+    assert_eq!(pair.proof.pixels.resized(80, 32, roi).unwrap(), expected);
+    fs::write(&src.path, b"changed").unwrap();
+    assert!(pair.photo.pixels.resized(80, 32, roi).is_err());
+    assert!(pair.proof.save(&pair.photo, None).is_err());
+    assert!(src.prepare(Request::default().into(), &stop).is_err());
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+}
+
+#[test]
+fn reject_truncated_images_and_changed_source_even_on_reuse() {
+    let dir = test_dir("truncation");
+    let p = source(&dir);
+    let stop = AtomicBool::new(false);
+    let src = p.identity();
+    for fmt in [Format::Jpg, Format::WebP, Format::Png] {
+        let proof = fit(
+            &p,
+            Request {
+                format: Some(fmt),
+                fresh: true,
+                ..Default::default()
+            },
+        );
+        let b = proof.bytes().unwrap();
+        for len in [0, 1, 7, 15, 32, b.len() / 2, b.len() - 2] {
+            assert!(Header::inspect(&b[..len]).is_err(), "{fmt:?} {len}");
+        }
+    }
+    let recipe = Request {
+        ceiling: 1_000_000,
+        ..Default::default()
+    };
+    let original = src.prepare(recipe.into(), &stop).unwrap();
+    assert!(original.proof.original);
+    assert!(Arc::ptr_eq(&original.photo.pixels, &original.proof.pixels));
+    let mut bytes = fs::read(&p.path).unwrap();
+    bytes[48] ^= 255;
+    fs::write(&p.path, bytes).unwrap();
+    assert!(
+        original
+            .proof
+            .save_as(&original.photo, SaveIntent::Beside, &stop)
+            .is_err()
+    );
+    assert!(src.prepare(recipe.into(), &stop).is_err());
+}
+
+#[test]
+fn compact_repack_preserves_quantized_coefficients_and_orientation() {
+    let dir = test_dir("huffman");
+    let stop = AtomicBool::new(false);
+    let raw = image::RgbImage::from_fn(513, 277, |x, y| {
+        image::Rgb([
+            (x % 256) as u8,
+            (y % 256) as u8,
+            ((x / 4 + y / 7) % 256) as u8,
+        ])
+    });
+    let mut jpg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 92)
+        .encode_image(&raw)
+        .unwrap();
+    let metadata = b"Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x08\0\0\0\0\0\0\0";
+    let mut input = vec![255, 216, 255, 225];
+    input.extend(((metadata.len() + 2) as u16).to_be_bytes());
+    input.extend(metadata);
+    input.extend_from_slice(&jpg[2..]);
+    let path = dir.join("lossless.jpg");
+    fs::write(&path, &input).unwrap();
+    let p = Photo::open(&path).unwrap();
+    let request = Request {
+        format: Some(Format::Jpg),
+        ceiling: input.len(),
+        ..Default::default()
+    };
+    let q = p
+        .fit_with(
+            Recipe {
+                request,
+                lossless: true,
+                ..Default::default()
+            },
+            &stop,
+        )
+        .unwrap();
+    assert_eq!(q.encoding, Encoding::Repacked);
+    assert!(q.size < input.len());
+    assert_eq!(p.pixels.dims(), (277, 513));
+    assert_eq!(q.pixels, p.pixels);
+    let path = q.save(&p, None).unwrap();
+    assert_eq!(Photo::open(&path).unwrap().pixels, p.pixels);
+    let strict = Request {
+        ceiling: q.size,
+        ..request
+    };
+    assert!(
+        p.fit_with(
+            Recipe {
+                request: strict,
+                lossless: true,
+                ..Default::default()
+            },
+            &stop
+        )
+        .is_err()
+    );
+    assert!(jpeg::repack(&input, 8, input.len(), &AtomicBool::new(true)).is_none());
+    assert!(jpeg::repack(&input[..input.len() - 3], 8, input.len() - 4, &stop).is_none());
+}
+
+#[test]
+fn optional_scaled_decoders_keep_orientation_and_alpha() {
+    let dir = test_dir("quick");
+    let stop = AtomicBool::new(false);
+    let raw = image::RgbImage::from_fn(1101, 523, |x, _| {
+        if x < 530 {
+            image::Rgb([244, 33, 4])
+        } else {
+            image::Rgb([1, 30, 221])
+        }
+    });
+    let mut jpg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 90)
+        .encode_image(&raw)
+        .unwrap();
+    let metadata = b"Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x08\0\0\0\0\0\0\0";
+    let mut input = vec![255, 216, 255, 225];
+    input.extend(((metadata.len() + 2) as u16).to_be_bytes());
+    input.extend(metadata);
+    input.extend_from_slice(&jpg[2..]);
+    let path = dir.join("rotated.jpg");
+    fs::write(&path, &input).unwrap();
+    let src = Source::inspect(&path, &stop).unwrap();
+    let thumb = src.thumbnail(160, &stop).unwrap();
+    assert_eq!(thumb.pixels.dims(), (76, 160));
+    assert!(thumb.pixels.data[2] > 180 && thumb.pixels.data[thumb.pixels.data.len() - 3] > 200);
+    let p = alpha(&dir);
+    let a = fit(
+        &p,
+        Request {
+            format: Some(Format::WebP),
+            ..Default::default()
+        },
+    );
+    let src = Source::inspect(&a.save(&p, None).unwrap(), &stop).unwrap();
+    let small = src.thumbnail(120, &stop).unwrap();
+    assert_eq!(small.method, ThumbnailPath::ScaledWebP);
+    assert!(small.pixels.alpha && small.pixels.data.iter().skip(3).step_by(4).any(|a| *a == 0));
+    assert!(src.preview(&AtomicBool::new(true)).is_err())
+}
+
+#[test]
+fn late_edits_only_start_one_job_and_cancel_during_save_is_consistent() {
+    let dir = test_dir("session");
+    let p = source(&dir);
+    let (tx, rx) = mpsc::channel();
+    let mut s = Session::new(move || {
+        let _ = tx.send(());
+    });
+    s.open(Ok(p.path.clone()));
+    wait(&mut s, &rx);
+    let last = Arc::downgrade(s.proof.as_ref().unwrap());
+    for k in 0..100 {
+        s.edit(Ok(Request {
+            ceiling: 100_000 + k,
+            ..Default::default()
+        }));
+        assert_eq!(s.stage, Stage::Editing);
+        assert!(s.proof.is_none());
+    }
+    assert!(last.upgrade().is_none());
+    assert!(rx.try_recv().is_err());
+    s.save(None);
+    s.edit_recipe(Ok(Recipe {
+        request: Request::default(),
+        geometry: Geometry {
+            crop: Some(Region {
+                x: 3,
+                y: 2,
+                width: 222,
+                height: 111,
+            }),
+            exact: None,
+        },
+        lossless: false,
+    }));
+    assert!(!s.queued());
+    s.begin();
+    wait(&mut s, &rx);
+    assert_eq!(s.proof.as_ref().unwrap().pixels.dims(), (222, 111));
+    s.save(None);
+    s.cancel();
+    wait(&mut s, &rx);
+    if let Some(path) = &s.saved {
+        assert_eq!(Photo::open(path).unwrap().pixels.dims(), (222, 111));
+    } else {
+        assert_eq!(s.stage, Stage::Ready);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    }
+    assert!(p.unchanged());
+    s.cancel();
+    assert_eq!(s.stage, Stage::Empty);
+    assert!(s.photo.is_none() && s.proof.is_none() && s.source.is_none());
+}
+#[test]
+fn destination_change_revokes_queued_save_and_limit_edits_keep_crop() {
+    let dir = test_dir("crop-and-intent");
+    let p = source(&dir);
+    let (tx, rx) = mpsc::channel();
+    let mut s = Session::new(move || {
+        let _ = tx.send(());
+    });
+    s.open(Ok(p.path.clone()));
+    s.save(None);
+    assert!(s.queued());
+    s.save(Some(dir.join("another.png")));
+    assert!(!s.queued());
+    wait(&mut s, &rx);
+    assert_eq!(s.stage, Stage::Ready);
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    let geometry = Geometry {
+        crop: Some(Region {
+            x: 7,
+            y: 9,
+            width: 300,
+            height: 150,
+        }),
+        exact: Some(Exact {
+            width: 200,
+            height: 100,
+            padding: None,
+        }),
+    };
+    s.edit_recipe(Ok(Recipe {
+        geometry,
+        ..Recipe::default()
+    }));
+    s.edit(Err("Typing".into()));
+    s.edit(Ok(Request {
+        ceiling: 137_000,
+        format: Some(Format::Png),
+        ..Request::default()
+    }));
+    s.begin();
+    wait(&mut s, &rx);
+    let proof = s.proof.as_ref().unwrap();
+    assert_eq!(proof.recipe.geometry, geometry);
+    assert_eq!(proof.pixels.dims(), (200, 100));
+    s.edit_recipe(Ok(Recipe {
+        lossless: true,
+        ..Recipe::default()
+    }));
+    s.edit(Err("Typing".into()));
+    s.edit(Ok(Request::default()));
+    assert!(s.recipe.as_ref().unwrap().lossless);
+    s.edit_recipe(Err("Bad rectangle".into()));
+    s.edit(Ok(Request::default()));
+    assert!(s.recipe.is_err());
+    assert!(p.unchanged());
+}
+
+#[test]
+fn stale_source_rejects_save_and_discards_the_ready_proof() {
+    let dir = test_dir("stale-save");
+    let p = source(&dir);
+    let (tx, rx) = mpsc::channel();
+    let mut s = Session::new(move || {
+        let _ = tx.send(());
+    });
+    s.open(Ok(p.path.clone()));
+    wait(&mut s, &rx);
+    assert_eq!(s.stage, Stage::Ready);
+    fs::write(&p.path, b"changed outside Fits").unwrap();
+    s.save(None);
+    wait(&mut s, &rx);
+    assert!(s.proof.is_none() && s.photo.is_none() && s.source.is_none());
+    assert_eq!(s.stage, Stage::Error);
+    assert!(s.saved.is_none() && s.error.is_some());
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+}
+
+#[test]
+fn cancelled_save_cannot_reactivate_a_stale_preview() {
+    let dir = test_dir("stale-cancel");
+    let p = source(&dir);
+    let (tx, rx) = mpsc::channel();
+    let mut session = Session::new(move || {
+        let _ = tx.send(());
+    });
+    session.open(Ok(p.path.clone()));
+    wait(&mut session, &rx);
+    assert_eq!(session.stage, Stage::Ready);
+    // Keep the old length so the check must inspect the actual bytes.
+    let mut edited = fs::read(&p.path).unwrap();
+    edited[0] ^= 1;
+    fs::write(&p.path, &edited).unwrap();
+    session.save(None);
+    session.cancel();
+    wait(&mut session, &rx);
+    assert_eq!(session.stage, Stage::Error);
+    assert!(session.photo.is_none() && session.proof.is_none() && session.saved.is_none());
+    assert_eq!(fs::read(&p.path).unwrap(), edited);
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+}
+#[test]
+fn public_report_changes_cannot_reauthorize_a_different_result() {
+    let dir = test_dir("relabel");
+    let p = source(&dir);
+    let mut result = fit(&p, Request::default());
+    assert!(!result.original);
+    result.original = true;
+    assert!(
+        result
+            .save_as(&p, SaveIntent::Beside, &AtomicBool::new(false))
+            .is_err()
+    );
+    result.original = false;
+    result.recipe.request.ceiling += 1000;
+    result.request = result.recipe.request;
+    assert!(result.save(&p, None).is_err());
+    assert!(p.unchanged());
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+}
+#[test]
+fn successful_replacement_keeps_its_recovery_path_until_reopen() {
+    let dir = test_dir("after-replacement");
+    let p = source(&dir);
+    let (tx, rx) = mpsc::channel();
+    let mut s = Session::new(move || {
+        let _ = tx.send(());
+    });
+    s.open(Ok(p.path.clone()));
+    s.edit(Ok(Request {
+        format: Some(Format::Png),
+        ceiling: 500_000,
+        fresh: true,
+        ..Request::default()
+    }));
+    wait(&mut s, &rx);
+    let token = s
+        .proof
+        .as_ref()
+        .unwrap()
+        .confirm_replacement(s.photo.as_ref().unwrap())
+        .unwrap();
+    s.save_intent(SaveIntent::Replace(token));
+    wait(&mut s, &rx);
+    assert_eq!(s.stage, Stage::Saved);
+    let recovery = s.recovery.clone().unwrap();
+    s.edit(Ok(Request::default()));
+    assert_eq!(s.recovery.as_ref(), Some(&recovery));
+    assert_eq!(s.saved.as_deref(), Some(p.path.as_path()));
+    assert_eq!(Photo::open(&recovery).unwrap().hash, p.hash);
+    s.open(Ok(p.path.clone()));
+    assert!(s.recovery.is_none());
+    wait(&mut s, &rx);
+    assert_eq!(s.stage, Stage::Ready);
 }
