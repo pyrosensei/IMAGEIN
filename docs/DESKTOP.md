@@ -1,6 +1,10 @@
 # IMAGEIN 0.3 desktop checks
 
-Windows x64 development build, 15 December 2026. SHA-256 of the 9,207,296-byte default executable is `177999ae8573dfde01b7316eb6e270189969d19bb86ca427c6237c1744e938de`. The recorded executable had the same hash. This is a local test report, not a binary release.
+Windows x64 development build, 15 December 2026. SHA-256 of the 9,207,296-byte recorded executable is `177999ae8573dfde01b7316eb6e270189969d19bb86ca427c6237c1744e938de`. This is a local test report, not a binary release.
+
+## Explorer follow-up
+
+The later desktop build has SHA-256 0587ed9f0af8795ae7093097e5557bd11bc56b03fa79e61f52316456d323b255. The current classic and modern commands both pass --portable --quick and a single file. Direct --quick also skips the tray. A user must update an existing classic copy to obtain the fix. Only the exact previous command for the same owned path is eligible for repair or removal. This follow-up passed 90 library, 7 desktop and 2 DLL tests, Clippy, a compiled DLL smoke check and an unsigned MakeAppx package comparison. The separate identity build differs from the ordinary desktop binary. The recording below predates the shell change.
 
 ## Tested in the actual editor
 
