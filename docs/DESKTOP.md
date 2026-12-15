@@ -1,0 +1,53 @@
+# IMAGEIN 0.3 desktop checks
+
+Windows x64 development build, 15 December 2026. SHA-256 of the 9,207,296-byte default executable is `177999ae8573dfde01b7316eb6e270189969d19bb86ca427c6237c1744e938de`. The recorded executable had the same hash. This is a local test report, not a binary release.
+
+## Tested in the actual editor
+
+A single editor session at 125% display scale used a disposable 198,474-byte JPEG, 1,451 × 3,064 pixels. Each job started from the same source. The table records actual encoded lengths. The image is a local QA fixture and is excluded from the repository.
+
+| Request | Bytes | Output dimensions | Check |
+| --- | ---: | --- | --- |
+| 50 KB Auto | 49,148 | 628 × 1,327 | WebP preview |
+| 50 KB PNG at original dimensions | — | — | Refusal with a choice to allow resizing, raise the limit or try WebP |
+| 50 KB PNG with smaller dimensions allowed | 47,775 | 272 × 574 | Reopened PNG, 64 colors |
+| 35 KB JPEG Auto quality | 34,680 | 487 × 1,028 | Reopened JPEG |
+| 35 KB JPEG Q90 | 34,756 | 239 × 504 | Verified preview and separate save during development |
+| 2 KB JPEG | — | — | Regular search stopped, no automatic thumbnail |
+| 2 KB JPEG after choosing a thumbnail | 1,990 | 95 × 200 | Reopened JPEG |
+| No byte target, crop and transparent canvas | 300,188 | 512 × 512 | Reopened RGBA PNG, clear edge and opaque center |
+
+The JPEG at Q90 retained about 24% of the pixels of the Auto quality result at 35 KB. Higher Q can force more aggressive resizing. In PNG the final compression is lossless for the samples it receives. Reducing the palette changes colors and resizing discards spatial detail. Both changes appear in the result. The ordinary search has a 256-pixel long-edge floor when the chosen bounds allow it. An explicit thumbnail sets smaller bounds and still needs a successful proof and a separate save. Verify the form permits those dimensions.
+
+The crop test dragged two corners to select a 1,017 × 1,468 region starting at (222, 598). Apply remained disabled for a mismatched 512 × 512 canvas until the test explicitly selected transparent padding. The saved content occupied 355 × 512 pixels. The original SHA-256 was unchanged. Light and dark comparison, 100% view, panning, a blank draft, malformed limit, MB to KB preset switching and error recovery were inspected during development. Fixed a reverse-drag endpoint error caught by the selection tests.
+
+## Engine and preview
+
+- A blank draft opens a source preview with no export or save. Malformed input invalidates the proof. Once an edit is selected, a blank maximum requests a separate no-target mode. It preserves the requested geometry with no additional size search. Auto normally keeps the source format when compatible. For example, a transparent canvas on a JPEG can produce PNG. An explicit JPEG needs permission to flatten transparent pixels.
+- In the evaluator, use `none` instead of a decimal KB value, for example `evaluate.exe out photo.jpg auto none --width=720`. Input remains limited to 64 MiB. An independent 128 MiB encoded-output guard also applies. Outputs above the input guard cannot be reopened as a new input. With a user limit, equality still fails.
+- One worker per editor services decode, export, proof and viewport jobs. Pan changes supersede stale detail requests. Only visible detail surfaces are retained, up to 2.4 million pixels total. Compact mode and collapse release those buffers. A full source decode can still be required during a job.
+- Release checks passed 89 library tests, 6 desktop tests and 2 Explorer DLL tests. The previous capped matrix reproduced 69 hashes and 11 expected refusals. Seven new uncapped exports reopened and source hashes were unchanged. The real DLL also passed an in-process smoke test.
+
+## Measurements
+
+Working set figures below are per process. The recording used `--timings`, which bypasses startup and tray creation. Private memory and working set measure different things. The active peak is specific to this image.
+
+| Test | Working set | Observation |
+| --- | ---: | --- |
+| Tray alone with simulated settings | 11.7 MiB | 2.0 MiB private. No measured CPU increment in 2 seconds |
+| Visible Compact before editing | 25.1 MiB | 2.8 MiB private |
+| Visible editor peak during the recording | 47.5 MiB | Includes PNG refusal, JPEG, crop, save and comparison |
+| Dark 100% comparison | 31.4 MiB | 8.5 MiB private |
+| Settled comparison in Fit | 29.7 MiB | 7.2 MiB private |
+
+Two warm hidden Compact launches reached the controls marker in 33.5 and 30.6 ms from the launcher. Typing 50 KB took 478 and 444 ms to reach Ready, including debounce. These are separate from visible first paint. A cold machine launch was not measured. The visible recording measured 374 ms from clicking 50 KB to Ready. Capture overhead affects timing. The earlier question about system file picker memory versus dropping the same file remains open. No sustained leak conclusion was drawn.
+
+## Windows integration and limits
+
+Normal launches default to a tray icon and per-user startup on first use. The sign-in command runs the tray alone. Windows chooses the icon location. Check the overflow arrow. The tray does not listen for hotkeys or retain editor pixels. Open editors and the tray exit independently. Use `--portable` for standalone sessions. See the [README](../README.md) for removal.
+
+The real preview tray was started with `--tray-preview`. The native menu checkmark toggled on, off and on, then Exit tray terminated the process. Tests used in-memory preferences. Actual user startup persistence, sign-in, a live Explorer restart and tray positioning were not tested. Windows startup controls or organizational policy can override a Run entry.
+
+The [modern extension](../explorer/README.md) uses a separate x64 COM DLL. The DLL tests covered command title, icon location, eligible filesystem selections and the arguments to the adjacent editor. [Unsigned staging](../modern/README.md) checked matching identities, resources, four image extensions, logos and exported functions. The modern menu needs trusted package deployment. Live installation, visibility and activation are unverified. The classic option remains separate. No certificate, machine settings or live Explorer registration were changed.
+
+Other remaining checks include multi-monitor DPI changes, assistive technology, the system picker comparison, and large inputs beyond this desktop sample. Recoverable replacement remains engine-only. The desktop creates new files or reuses the original.

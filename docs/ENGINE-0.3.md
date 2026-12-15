@@ -1,5 +1,7 @@
 # IMAGEIN 0.3.0 backend
 
+See [current desktop and uncapped export checks](DESKTOP.md) for later changes.
+
 **Local engineering checkpoint • 14 December 2026 • Windows x64**
 
 The desktop preview in `dist` is still 0.1. No new desktop release, Explorer installation, signing or publication took place. The window and its accessibility, launch, idle and close behavior need a separate UI review.

@@ -1,7 +1,7 @@
 # IMAGEIN desktop plan
 
 **Design review · 15 December 2026 · Windows x64**  
-**Decision requested** — review Compact first, then inspect the proposed warning and save behavior before implementing it. The existing desktop host has been renamed. The window below is a static proposal using real engine outputs. No new interaction has shipped.
+**Historical proposal.** See [the implemented desktop workflow](DESKTOP.md) for current behavior. The static boards below illustrate earlier proposals. The startup, save, geometry and Explorer decisions have since changed.
 
 ![Proposed compact IMAGEIN dialog with a 137 KB maximum and a 129,917-byte result](IMAGEIN-preview.png)
 
