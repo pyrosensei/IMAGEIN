@@ -12,7 +12,7 @@ use std::{
 use windows_sys::Win32::{
     Foundation::*,
     System::{LibraryLoader::GetModuleHandleW, Threading::CreateMutexW},
-    UI::{Shell::*, WindowsAndMessaging::*},
+    UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*},
 };
 use winreg::{
     RegKey,
@@ -24,6 +24,8 @@ const KEY: &str = r"Software\IMAGEIN";
 const NAME: &str = "IMAGEIN";
 const INIT: &str = "StartupInitialized";
 const EVENT: u32 = WM_APP + 19;
+const NIN_KEYSELECT: u32 = NIN_SELECT + 1;
+const ICON_ID: u32 = 1;
 const CLASS: &str = "IMAGEIN.Tray.1";
 thread_local! {
     static RESTART:Cell<u32>=const {Cell::new(0)};
@@ -117,7 +119,7 @@ fn icon(hwnd: HWND, add: bool) -> bool {
     let mut d = NOTIFYICONDATAW {
         cbSize: size_of::<NOTIFYICONDATAW>() as u32,
         hWnd: hwnd,
-        uID: 1,
+        uID: ICON_ID,
         uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP,
         uCallbackMessage: EVENT,
         ..Default::default()
@@ -154,7 +156,70 @@ fn alert(hwnd: HWND, msg: &str) {
         );
     }
 }
-fn menu(hwnd: HWND, point: WPARAM) {
+fn anchor(icon: Option<RECT>, event: u32, point: WPARAM, cursor: POINT) -> RECT {
+    if let Some(r) = icon.filter(|r| r.left < r.right && r.top < r.bottom) {
+        return r;
+    }
+    // Version 4 supplies signed coordinates for select events. WM_CONTEXTMENU
+    // does not guarantee coordinates, and keyboard invocation can send (-1,-1).
+    let (x, y) = (point as i16 as i32, (point >> 16) as i16 as i32);
+    let (x, y) = if matches!(event, NIN_SELECT | NIN_KEYSELECT) && (x, y) != (-1, -1) {
+        (x, y)
+    } else {
+        (cursor.x, cursor.y)
+    };
+    RECT {
+        left: x,
+        top: y,
+        right: x + 1,
+        bottom: y + 1,
+    }
+}
+
+fn placement(icon: RECT, overflow: Option<RECT>) -> (i32, i32, RECT) {
+    let x = icon.left + (icon.right - icon.left) / 2;
+    let y = icon.top + (icon.bottom - icon.top) / 2;
+    let avoid = overflow
+        .filter(|r| r.left <= x && x < r.right && r.top <= y && y < r.bottom)
+        .unwrap_or(icon);
+    (x, avoid.top, avoid)
+}
+
+fn menu_position(hwnd: HWND, event: u32, point: WPARAM) -> (i32, i32, RECT) {
+    let id = NOTIFYICONIDENTIFIER {
+        cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
+        hWnd: hwnd,
+        uID: ICON_ID,
+        ..Default::default()
+    };
+    // Query before foreground activation can dismiss the hidden-icons flyout.
+    unsafe {
+        let mut r = RECT::default();
+        let mut cursor = POINT::default();
+        GetCursorPos(&mut cursor);
+        let icon = anchor(
+            (Shell_NotifyIconGetRect(&id, &mut r) == 0).then_some(r),
+            event,
+            point,
+            cursor,
+        );
+        let center = POINT {
+            x: icon.left + (icon.right - icon.left) / 2,
+            y: icon.top + (icon.bottom - icon.top) / 2,
+        };
+        let root = GetAncestor(WindowFromPoint(center), GA_ROOT);
+        let mut name = [0; 64];
+        let n = GetClassNameW(root, name.as_mut_ptr(), name.len() as i32);
+        let overflow = matches!(
+            String::from_utf16_lossy(&name[..n as usize]).as_str(),
+            "TopLevelWindowForOverflowXamlIsland" | "NotifyIconOverflowWindow"
+        ) && GetWindowRect(root, &mut r) != 0;
+        placement(icon, overflow.then_some(r))
+    }
+}
+
+fn menu(hwnd: HWND, event: u32, point: WPARAM) {
+    let (x, y, avoid) = menu_position(hwnd, event, point);
     let active = settings(false, None);
     let on = matches!(active, Ok(State::Enabled));
     let blocked = active.is_err() || matches!(active, Ok(State::Other));
@@ -186,16 +251,17 @@ fn menu(hwnd: HWND, point: WPARAM) {
             .as_ptr(),
         );
         AppendMenuW(m, MF_STRING, 4, wide("Exit tray").as_ptr());
-        let (x, y) = (point as i16 as i32, (point >> 16) as i16 as i32);
         SetForegroundWindow(hwnd);
-        let choice = TrackPopupMenu(
+        let choice = TrackPopupMenuEx(
             m,
-            TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_CENTERALIGN | TPM_VERTICAL,
             x,
             y,
-            0,
             hwnd,
-            null(),
+            &TPMPARAMS {
+                cbSize: size_of::<TPMPARAMS>() as u32,
+                rcExclude: avoid,
+            },
         );
         DestroyMenu(m);
         PostMessageW(hwnd, WM_NULL, 0, 0);
@@ -229,8 +295,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         match msg {
             EVENT => {
                 let event = (l as u32) & 0xffff;
-                if matches!(event, WM_CONTEXTMENU | NIN_SELECT | 1025) && !MENU.replace(true) {
-                    menu(hwnd, w);
+                if matches!(event, WM_CONTEXTMENU | NIN_SELECT | NIN_KEYSELECT)
+                    && !MENU.replace(true)
+                {
+                    menu(hwnd, event, w);
                     MENU.set(false);
                 }
                 0
@@ -252,6 +320,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
 }
 pub fn run(first: bool, preview: bool) {
     unsafe {
+        // The tray has a separate process and never enters the editor's DPI setup.
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let class = wide(if preview {
             "IMAGEIN.Tray.Preview"
         } else {
@@ -310,6 +380,42 @@ pub fn run(first: bool, preview: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn right_click_centers_over_the_icon_and_clears_the_whole_flyout() {
+        let r = RECT {
+            left: 43,
+            top: 209,
+            right: 63,
+            bottom: 229,
+        };
+        let flyout = RECT {
+            left: 23,
+            top: 188,
+            right: 284,
+            bottom: 299,
+        };
+        let icon = anchor(Some(r), WM_CONTEXTMENU, 0, POINT::default());
+        let (x, y, avoid) = placement(icon, Some(flyout));
+        assert_eq!((x, y, avoid.bottom), (53, 188, 299));
+        let (x, y, _) = placement(icon, None);
+        assert_eq!((x, y), (53, 209));
+    }
+
+    #[test]
+    fn tray_fallback_handles_keyboard_negative_displays_and_missing_coordinates() {
+        let mouse = POINT { x: -430, y: 882 };
+        let packed = (500 << 16) | (-50i16 as u16 as usize);
+        for (event, point, expected) in [
+            (WM_CONTEXTMENU, packed, (-430, 882)),
+            (NIN_KEYSELECT, usize::MAX, (-430, 882)),
+            (NIN_KEYSELECT, packed, (-50, 500)),
+            (NIN_SELECT, packed, (-50, 500)),
+        ] {
+            let icon = anchor(Some(RECT::default()), event, point, mouse);
+            let (x, y, _) = placement(icon, Some(RECT::default()));
+            assert_eq!((x, y), expected);
+        }
+    }
     #[test]
     fn explorer_does_not_touch_startup_even_after_tray_exit() {
         for (entry, initialized, expected) in [
