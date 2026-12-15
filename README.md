@@ -1,76 +1,240 @@
+<div align="center">
+
+<img src="docs/media/imagein.png" width="76" alt="">
+
 # IMAGEIN
 
-**Resize and compress images for upload**
+**Fit an image under your upload limit. Check the details before you save.**
 
-**[Download the Windows x64 preview](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN-0.3.2-windows-x64.zip)** · [0.3.2 release notes and checksums](https://github.com/pyrosensei/IMAGEIN/releases/tag/v0.3.2) · [Build and packaging guide](tools/PACKAGING.md)
+[**Download for Windows x64 ↓**](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN-0.3.2-windows-x64.zip) &nbsp; · &nbsp; [Watch&nbsp;demo](#demo) &nbsp; · &nbsp; [Architecture](#architecture) &nbsp; · &nbsp; [Build from source](#build-from-source)
 
-Extract the ZIP and open **IMAGEIN.exe**. This preview is unsigned. Windows may show a warning. First launch starts a tray icon and enables **Start with Windows**. You can uncheck that option in the tray menu. For an offline session without startup changes, run `IMAGEIN.exe --offline --portable`.
+<sub>0.3.2 preview &nbsp; / &nbsp; Windows x64 &nbsp; / &nbsp; Rust &nbsp; / &nbsp; MIT</sub>
 
-For right-click access, choose **File Explorer** in the full editor and add the classic command. On Windows 11 look under **Show more options**. The first-level Windows 11 menu shown on the development PC requires a separately registered package.
+</div>
 
-Drop in a picture, choose a limit such as **35 KB** and inspect the result before saving a copy. IMAGEIN measures the encoded file, decodes the result and verifies the saved bytes. Pictures are processed on your PC. The desktop preview checks GitHub for new releases. A limit of 35 KB means **fewer than 35,000 bytes**. Check any separate minimum, format and dimension rules on your form.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/editor-dark.png">
+  <img src="docs/media/editor-dawn.png" width="100%" alt="IMAGEIN previews a 34,144-byte WebP of a fictional student pass under a 35 KB limit. The original PNG and the copy are both 1,024 by 656 pixels.">
+</picture>
 
-## Updates and privacy
+<p align="center">
+  <a href="docs/Field%20School.png">Original PNG</a> &nbsp; 333,672 bytes &nbsp; → &nbsp; <a href="docs/media/field-school-35kb.webp">Saved WebP</a> &nbsp; 34,144 bytes<br>
+  <sub>Same 1,024 × 656 dimensions. About 90% fewer bytes. Actual output from the Windows preview.</sub>
+</p>
 
-The standalone preview checks the [public GitHub releases](https://github.com/pyrosensei/IMAGEIN/releases) in the background when the full editor starts, at most once every 24 hours. This includes ordinary `--portable` launches. The tray, sign-in and right-click launches do not make an automatic request. Compact shows a cached newer version or **Check for updates…**. Open that panel to check manually. A newer version offers **View release on GitHub**. You decide whether to download it. IMAGEIN never downloads an update, runs an installer or replaces itself.
+## Your form says “under 35 KB”
 
-Use **Updates → Check automatically once a day** to turn off automatic requests. This persists across launches. An explicit **Check for updates** can still contact GitHub. To start with all release network actions disabled, run `IMAGEIN.exe --offline --portable`. Put `--offline` first. Opening the app offline does not change the saved preference.
+Drop in a photo, scanned signature or screenshot. Enter **35** in **Maximum size** and leave **Auto** selected unless the form specifies a format. IMAGEIN tries different encodings on your PC and shows you the result before you save.
 
-The HTTPS request sends a fixed application name to api.github.com. GitHub sees the connection IP. IMAGEIN sends no images, file paths, account identifiers or usage analytics. The app stores the last attempt time, update preference and latest eligible version locally under `%LOCALAPPDATA%\IMAGEIN\Updates`. Removing this directory resets automatic checks to on. The [release notes for contributors](docs/RELEASE.md) explain the preview channel and Store build.
+1. **Check the numbers.** The file must be smaller than 35,000 bytes. Exactly 35,000 fails. The form may also require a minimum size, particular dimensions or a specific file type.
+2. **Check the detail.** Choose **Compare → 100%** and drag to pan. In the [sample pass](docs/Field%20School.png), see if you can still read `RS-2048-7K` above the barcode. From the compact window, choose **Inspect** first.
+3. **Save beside original** or **Save elsewhere**. Wait for **Saved and verified**, then **Copy path** and paste it into the form’s file picker. If you see **Already fits**, you can use the original without writing a file.
 
-## Use the Windows desktop app
+IMAGEIN checks the file and the constraints you entered. Only the receiving site can confirm acceptance.
 
-The default editor opens with **Maximum size** blank. Opening a photo alone makes no export. Choose one or combine several edits.
+## Get started
 
-1. Enter KB or MB, or click a preset. The presets always use decimal KB. With a blank maximum you can crop, resize or convert without a file-size target.
-2. Pick **Auto**, **JPG**, **PNG** or **WebP**. Try Auto quality first. If a fixed Q costs too many pixels, **Try Auto quality** keeps the format and other edits. PNG can reduce colors. Allow smaller PNG dimensions explicitly if a cap still cannot be reached. A very small limit can require a thumbnail. Check the final dimensions before saving.
-3. Use **Fit & options** for proportional upper bounds. Use **Crop & exact size** for an interactive upright crop or a fixed canvas. Drag an edge, or type source coordinates. Choose **Match ratio** deliberately to trim the selection, or use white, transparent or custom RGB padding. Apply changes to the preview.
-4. In Compact choose **Inspect** to compare. **100%** shows output pixels and **Source 1:1** shows the original. Drag to pan. Check text, faces and signatures.
-5. Choose **Save beside original** or **Save elsewhere**. After saving, use **Copy path** to paste into a file picker. An eligible original can be used without writing another file. Editor saves require a ready result. Editing clears the previous proof. The desktop does not offer replacement.
+Download the [Windows ZIP](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN-0.3.2-windows-x64.zip), [check the release and SHA-256](https://github.com/pyrosensei/IMAGEIN/releases/tag/v0.3.2), then extract it to a folder you plan to keep. **`IMAGEIN.exe` is the only program to open.** `START-HERE.txt` explains setup and `THIRD-PARTY.txt` lists dependency notices. This preview is unsigned, so Windows may show a warning.
 
-**Appearance** — Choose **Inspect → Appearance** from Compact or **Appearance** in the full editor. Light, Dark, Dawn and the accent are saved immediately for this Windows user. New windows, including Explorer launches and `--portable` sessions, read the same choices. Already open windows keep their current appearance. Dawn uses a gradient in the full window and a light background in Compact. Closing another editor cannot undo a newer choice.
+> [!IMPORTANT]
+> The first normal launch starts a tray icon and enables **Start with Windows** for your account. Uncheck it from the tray menu to opt out. Only the tray opens at sign-in. The full editor checks GitHub for updates at most once a day. **Images stay on your PC.**
 
-**Startup behavior** — A normal standalone launch also starts the tray and defaults **Start with Windows** on once for the current Windows user. At sign-in only the tray opens. Click or right-click the IMAGEIN check mark in the notification area, possibly under the hidden-icons arrow. Use **Open IMAGEIN**, **Open image…**, **Start with Windows** or **Exit tray**. Closing an editor releases that window and its image data. Exit tray leaves existing editors and the sign-in preference alone. Unchecking the setting persists across launches. Launch with **`--portable`** to skip the tray and startup settings.
+| How you want to work | What to do |
+| --- | --- |
+| Open the full editor | Double-click `IMAGEIN.exe` and drop in one still JPG, PNG or WebP. |
+| Skip the tray and startup changes | Run `.\IMAGEIN.exe --portable` in PowerShell. |
+| Skip update requests too | Run `.\IMAGEIN.exe --offline --portable`. Keep `--offline` first. |
+| Start from a file | In the full editor, choose **File Explorer** and add the classic command. Right-click a supported file → **Show more options → Resize with IMAGEIN…** on Windows 11. |
+| Try Compact without installing a command | Run `.\IMAGEIN.exe --offline --portable --quick ".\photo.jpg"` with your own path. |
 
-**Explorer** — The optional classic command is under **File Explorer** in the full editor. Once enabled, right-click a photo and choose **Resize with IMAGEIN…**. On Windows 11 check **Show more options**. The [first-menu extension](explorer/README.md) and [unsigned package staging](modern/README.md) are separate from the standalone executable. The portable executable alone cannot put the command in the first Windows 11 menu. The separately installed 0.3.1 extension was verified locally for PNG and WebP. Both current shell commands open only the compact editor. They bypass the tray and startup settings. If the old classic command is installed, use Add classic command to update the managed copy, or remove it before switching to a modern installation. No signed installer is available.
+The first-level Windows 11 command requires a [separately registered package](modern/README.md). The ZIP provides the classic option. Both commands open the compact editor and skip startup changes.
 
-## Where the project stands
+## Choose what matters
 
-Version 0.3.2 targets Windows x64. The project was previously called Fits. The local checkout keeps that folder name for historical links, and the archived 0.1 preview in `dist` is a different build. See [desktop checks](docs/DESKTOP.md) and the [0.3 engine checkpoint](docs/ENGINE-0.3.md). The [original design study](docs/FRONTEND.md) includes ideas beyond this build.
+| The requirement | Start here | What to inspect |
+| --- | --- | --- |
+| A strict KB or MB maximum | Type a custom value or use **50 / 100 / 200 / 500 KB**. | Presets always use decimal KB. A maximum sets an upper bound only. |
+| Keep the original pixel dimensions | **Fit & options → Keep original dimensions** | A small limit may be impossible at that resolution. |
+| Fit inside a rectangle | Set maximum width or height in **Fit & options**. | The image keeps its proportions. A byte limit can make it smaller still. |
+| Exactly 600 × 600 pixels | **Crop & exact size** → set both dimensions. | Drag the crop, use **Match ratio** to trim around its center, or add white, clear or custom RGB padding. |
+| Resize, crop or convert only | Leave **Maximum size** blank and make the edit. | No byte target applies. Opening a file alone creates no export. |
+| Keep a transparent signature | Use PNG or WebP. | JPG requires your permission to flatten transparent pixels onto white. |
 
-## Try the engine
+<details>
+<summary><strong>Why can a higher quality setting make the image harder to read?</strong></summary>
 
-Start in the project root with PowerShell 7. Use stable Rust for `x86_64-pc-windows-gnu` with rust-lld, LLVM-MinGW with `windres` and its C compiler on PATH. The tested workspace uses Rust 1.100.1. If this workspace has `local.ps1`, run `. .\local.ps1` to select its cached tools for the current shell. A clean checkout needs `cargo fetch --locked` before working offline.
+At a fixed byte limit, a higher JPG or WebP setting can leave room for fewer pixels. Q90 is an encoder setting. It does not mean 90% of the original detail survives.
+
+In a [desktop test](docs/DESKTOP.md#tested-in-the-actual-editor) with one 198,474-byte portrait, these were the measured JPG results.
+
+| 35 KB maximum | Output | Dimensions |
+| --- | ---: | ---: |
+| Auto quality | 34,680 bytes | 487 × 1,028 |
+| Q90 | 34,756 bytes | 239 × 504 |
+
+Auto kept over four times as many pixels on this image. **Try Auto quality** keeps your format, crop and limit. Inspect the new result before saving.
+
+</details>
+
+<details>
+<summary><strong>Why did PNG refuse 50 KB? What happens at 2 KB?</strong></summary>
+
+PNG stores the pixels it receives losslessly. Reducing the palette first changes the colors. Reducing dimensions discards detail. These are separate decisions.
+
+On the same portrait, the 50 KB PNG attempt stopped at the original dimensions. Choosing **Allow smaller PNG dimensions** produced a 47,775-byte PNG at 272 × 574 with 64 colors. If you need the original dimensions, raise the limit or try WebP when the form allows it.
+
+The ordinary search usually stops at a 256 px long edge. If offered, **Thumbnail** lets you try smaller bounds explicitly. At 2 KB this portrait reached 1,990 bytes as a 95 × 200 JPG. Check whether a copy that small is useful. The button prepares another preview and leaves saving to you.
+
+</details>
+
+<details>
+<summary><strong>Keyboard controls and appearance</strong></summary>
+
+| In the main editor | Shortcut |
+| --- | --- |
+| Open an image / focus the maximum | <kbd>Ctrl</kbd> + <kbd>O</kbd> / <kbd>Ctrl</kbd> + <kbd>L</kbd> |
+| Fit the preview / inspect at 100% | <kbd>Ctrl</kbd> + <kbd>0</kbd> / <kbd>Ctrl</kbd> + <kbd>1</kbd> |
+| Pan at actual size outside a text field | Arrow keys |
+| Save a ready result / choose another location | <kbd>Ctrl</kbd> + <kbd>S</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> |
+| Close this editor | <kbd>Ctrl</kbd> + <kbd>Q</kbd> |
+
+**Appearance** offers Light, Dark and Dawn with Iris, Jade, Berry or Clay accents. Choose **Inspect → Appearance** from Compact. Dawn uses a gradient in the full editor and a light surface in Compact. Each choice is saved immediately for this Windows user. Future windows share it, including portable and Explorer sessions. Existing windows keep their current appearance.
+
+</details>
+
+## Architecture
+
+The Rust library prepares a **proof** for the desktop editor. It ties one source and one set of choices to the encoded bytes, a digest of the decoded pixels and the measured file size. Changing a setting invalidates the proof. Saving writes those same bytes without encoding the picture again.
+
+![The 35 KB example flows from source validation through encoding and human inspection to a verified save. Editing returns to the worker.](docs/media/pipeline.svg)
+
+| Layer | Responsibility | Source |
+| --- | --- | --- |
+| Windows host | Parse launch modes, route keyboard and pointer input, paint native controls at the current DPI. | [main](src/main.rs) · [native](src/native.rs) · [view](src/view.rs) · [paint](src/paint.rs) · [dialogs](src/dialogs.rs) |
+| Editor and worker | Map a crop to upright pixels, cancel stale requests and load detail on demand. | [editor](src/editor.rs) · [selection](src/editor/selection.rs) · [jobs](src/jobs.rs) · [preview](src/preview.rs) |
+| Input | Recognize the container, validate dimensions and metadata, decode and apply orientation. | [input](src/input.rs) · [JPEG validation](src/jpeg/validate.rs) · [pixels](src/pixels.rs) |
+| Processing | Plan bounds, select an encoder, measure trials and assess detail. | [limits](src/limits.rs) · [geometry](src/geometry.rs) · [search](src/search.rs) · [codecs](src/codecs.rs) · [scoring](src/score.rs) |
+| Output | Check format, dimensions, transparency and size, then verify the file on disk. | [proof](src/lib.rs) · [storage](src/store.rs) |
+| Windows integration | Handle appearance, sign-in, the notification area, Explorer and release notices separately. | [appearance](src/appearance.rs) · [tray](src/tray.rs) · [classic verb](src/integration.rs) · [modern DLL](explorer/src/lib.rs) · [updates](src/updates.rs) |
+
+<details>
+<summary><strong>01 &nbsp; A responsive window with a bounded preview</strong></summary>
+
+Each editor has one active image job, one pending request and one answer slot. Typing clears the previous proof immediately. A short delay groups edits before expensive work starts. Newer requests supersede stale ones, and the worker exits after draining the queue.
+
+A [thumbnail](src/thumbnail.rs) can use Windows Imaging Component for JPEG, scaled WebP decoding or a full decode. The preview keeps a small image with a maximum edge of 384 pixels. At 100%, the worker can decode the full input again, retaining up to 2.4 million visible detail pixels across both views. The two sides are decoded separately. This reduces idle memory at the cost of extra work when panning.
+
+In an [earlier Windows recording](docs/DESKTOP.md#measurements), Compact used 25.1 MiB before editing and the editor peaked at 47.5 MiB on that sample. A separate tray run measured 11.7 MiB. Larger pictures can need substantially more memory.
+
+</details>
+
+<details>
+<summary><strong>02 &nbsp; Input checks, orientation and geometry</strong></summary>
+
+- The engine checks JPEG scan data, PNG chunk boundaries and CRCs, and WebP RIFF lengths and padding. It rejects animated input and conflicting orientation metadata. A thumbnail alone cannot authorize reuse or saving.
+- The crop editor maps the displayed image rectangle back to upright source coordinates. The resize filter sees only the selected pixels, so neighboring content cannot bleed in from outside the crop. The engine uses alpha-aware Lanczos3 resizing.
+- A fixed canvas needs a matching selection or explicit padding. The app never silently stretches a face or chooses a crop. Transparency is checked in the selection before resampling. Transparent padding also counts.
+- The input guards are **64 MiB**, **32 million pixels** and **8,192 pixels per side**. The user maximum ranges from 1 KB to 100 MB. An independent **128 MiB** encoded-output guard also applies without a target. An output larger than 64 MiB can be valid yet too large for IMAGEIN to reopen.
+
+See [input tests](src/input/tests.rs), [progressive JPEG cases](src/jpeg/tests_progression.rs) and [geometry tests](src/geometry/tests.rs).
+
+</details>
+
+<details>
+<summary><strong>03 &nbsp; How Auto spends a byte budget</strong></summary>
+
+1. **Reuse first.** If the validated source already meets the request, IMAGEIN can return the original path. A compatible JPEG close to the limit may also benefit from [repacking](src/jpeg.rs) without changing decoded pixels.
+2. **Respect the selected edit.** With no byte target, Auto normally keeps the source format where compatible. A fresh conversion uses the requested geometry without another round of shrinking to save bytes. Invalid text blocks the job.
+3. **Choose trials.** For capped requests, the engine samples flat areas, strong edges and, on larger images, tiles at native resolution. This helps distinguish text and artwork from photographs. Estimates guide the next trial. Only the complete encoded length can pass.
+4. **Check the trade-off.** Some palette candidates are decoded and scored for color error and thin strokes before the engine chooses between alternatives. The search is bounded. Failure means no candidate passed the current search and constraints.
+
+| Path | Implementation |
+| --- | --- |
+| JPEG | `mozjpeg-rs` with optimized Huffman coding. Full chroma helps colored text. Many photo trials use 4:2:0 and skip memory-intensive DC trellis optimization. |
+| PNG | Full-color encoding, exact indexed palettes for suitable artwork, or reduced colors through `quantette`. Explicit PNG resizing requires permission when a cap alone would force smaller dimensions. |
+| WebP | `libwebp` provides lossy, near-lossless and lossless paths. Alpha is checked against the expected result after geometry changes. |
+
+The [quality comparisons](docs/backend-0.3.csv) and [process measurements](docs/backend-0.3-cost.csv) are historical benchmark data. The desktop uses cheaper estimates during a real edit.
+
+</details>
+
+<details>
+<summary><strong>04 &nbsp; What “Saved and verified” means</strong></summary>
+
+The engine decodes a fresh output, checks its format, actual byte length, dimensions and expected alpha, and records a digest of the pixels. Claims of pixel preservation require equality with the source.
+
+Before writing, the worker checks the source identity and the current recipe. It stages the result in the destination directory, compares the locked file with the proof in 64 KiB chunks through end of file, and checks the decoded format and pixel digest. It commits to an unused name and verifies again. A name collision beside the original gets a numbered alternative. An explicit destination that already exists requires another name.
+
+The desktop offers new files and original reuse. Recoverable replacement exists only in the library and requires separate consent for that exact source and proof. [Storage tests](src/store.rs) cover interrupted writes, conflicts and rollback.
+
+</details>
+
+<details>
+<summary><strong>05 &nbsp; The Windows shell, tray and release channels</strong></summary>
+
+The classic Explorer command uses a managed editor copy under `%LOCALAPPDATA%\IMAGEIN\Explorer\<hash>`. The [first-level Windows 11 extension](explorer/README.md) uses a separate Rust COM DLL. It checks for one supported filesystem item, then launches the adjacent editor with `--portable --quick` and a separate path argument. The image engine stays out of the menu handler. The [package manifest](modern/AppxManifest.xml) connects the verb to the DLL. Avoid enabling both commands.
+
+The independent tray process offers **Open IMAGEIN**, **Open image…**, **Start with Windows** and **Exit tray**. Closing the editor releases its image data. Exiting the tray leaves open editors and the sign-in preference alone.
+
+The GitHub build checks for releases using a short-lived [WinHTTP worker](src/updates/http.rs). It considers up to 20 recent releases, skips drafts and compares semantic versions. Preview builds include newer prereleases. The Store prototype excludes this client, tray startup and classic registration. [Packaging and distribution channels](tools/PACKAGING.md) are separate from the image engine.
+
+</details>
+
+## Privacy and removal
+
+**No account or analytics.** IMAGEIN processes files locally. A reused original retains its metadata, which can include GPS. New encodes may omit metadata or color profiles and convert 16-bit samples to 8-bit. IMAGEIN does not perform ICC color conversion.
+
+- **Updates.** Normal full-editor launches, including `--portable`, may contact the [GitHub Releases API](https://api.github.com/repos/pyrosensei/IMAGEIN/releases) over HTTPS. GitHub sees the connection IP and a fixed app name. The request includes no picture, path or user identifier. The tray, sign-in and right-click launches skip automatic checks. Compact can show a cached notice or **Check for updates…**.
+- **Your choice.** Turn off **Updates → Check automatically once a day** to persist that preference. A manual check can still contact GitHub. `--offline` disables both for the session. **View release on GitHub** opens the [official releases page](https://github.com/pyrosensei/IMAGEIN/releases). You choose what to download. IMAGEIN never runs an installer or updates itself.
+
+<details>
+<summary><strong>Update, move, reset or remove the standalone app</strong></summary>
+
+1. If you enabled the classic command, remove it in **File Explorer** inside IMAGEIN before moving or deleting the app. Remove an older classic command with the build that registered it. A separately installed Windows package has its own uninstall process.
+2. Uncheck **Start with Windows** in the tray before moving or deleting the executable. Choose **Exit tray** and close the editors. For an update in place, extract the new version to the same directory and refresh the classic command if needed.
+3. To uninstall the standalone app, delete the extracted program files. Keep your photos, exports and recovery copies. IMAGEIN leaves your default viewer alone.
+
+The sign-in command uses the current user's **IMAGEIN** Run value and the executable's absolute path. A `StartupInitialized` marker under `HKCU\Software\IMAGEIN` remembers that first launch has already happened. Conflicting Run entries are left alone.
+
+After closing the app, removing `%LOCALAPPDATA%\IMAGEIN\Appearance` resets the theme and accent. Removing `%LOCALAPPDATA%\IMAGEIN\Updates` deletes the cached version and attempt time **and turns automatic checks back on**. Neither resets the startup preference.
+
+</details>
+
+## Build from source
+
+Use PowerShell 7, stable Rust for `x86_64-pc-windows-gnu` with Rust LLD, and LLVM-MinGW with its C compiler and `windres` on PATH. The tested toolchain used Rust 1.100.1. The [linker configuration](.cargo/config.toml) targets GNU x64. Run from the repository root.
 
 ```powershell
+cargo fetch --locked
 cargo test --release --locked --offline --lib --bin IMAGEIN
 cargo build --release --locked --offline --bin IMAGEIN --examples
-$evaluate = '.\target\release\examples\evaluate.exe'
-& $evaluate .\pass-demo '.\docs\Field School.png' auto 200
-Get-Content .\pass-demo\results.csv
+.\target\release\IMAGEIN.exe --offline --portable '.\docs\Field School.png'
 ```
 
-Use a new output directory for every run. The [fictional student pass](docs/Field%20School.png) is a 333,672-byte PNG. At 200 KB the 0.3 evaluator produced a **129,917-byte PNG at 1,024 × 656**, with a reduced palette of 214 colors. Open the file in the report and check the small reference code `RS-2048-7K` at actual size. For a JPG-only form substitute `jpg` for `auto` and choose a new directory. The JPG result has different bytes.
+The desktop executable is `target\release\IMAGEIN.exe`. Older development folders may also contain `fits.exe` from the project's former name, Fits. The 0.3.2 download contains only `IMAGEIN.exe` and documentation.
 
-For a dimensions-only evaluator run, replace the numeric limit with `none` and add a constraint such as `--width=720`.
+### Try the engine
 
-The desktop development binary is `target\release\IMAGEIN.exe`. To open the current small window without installing a menu command, run `.\target\release\IMAGEIN.exe --portable --quick '.\docs\Field School.png'`. Use disposable files for development checks. See [verification and release gates](docs/RELEASE.md) before distributing a build.
+Reproduce the demo without opening the editor. Use a new output directory each time.
 
-## What you control
+```powershell
+$evaluate = '.\target\release\examples\evaluate.exe'
+& $evaluate .\pass-demo '.\docs\Field School.png' auto '50,35'
+Get-Content .\pass-demo\results.csv
+& $evaluate .\width-demo '.\docs\Field School.png' auto none --width=720
+```
 
-- **Maximum file size** in decimal KB or MB, from 1 KB to 100 MB. IMAGEIN enforces an upper bound only. It never fills a file to an exact size. A blank maximum in the editor or `none` in the evaluator makes the target optional. The independent output resource guard is 128 MiB.
-- **Auto, JPG, PNG or WebP.** Auto can reuse a validated original or choose a different format. Choose an explicit format if the form requires one. PNG and WebP can retain transparency. A transparent selection requires explicit permission to flatten onto white for JPEG.
-- **Detail and dimensions.** Automatic compression can reduce dimensions. `--keep` forbids this. Fixed JPG or WebP settings such as `--q=80` can require a smaller image. Q80 is a codec setting, with no guarantee about detail. `--lossless` requires identical upright pixels. A conflict or impossible target returns an error.
-- **Geometry.** The engine accepts explicit upright crop coordinates, maximum bounds and exact pixel dimensions. Choose a matching crop or padding for an aspect mismatch. There is no automatic crop, enlargement or stretch. See [examples and limits](docs/ENGINE-0.3.md).
+Use `jpg`, `png` or `webp` in place of `auto` for a required format. `--keep` prevents automatic shrinking. `--lossless` requires identical upright pixels. See the [evaluator](examples/evaluate.rs), [desktop checks](docs/DESKTOP.md), [engine experiments](docs/ENGINE-0.3.md) and [release checklist](docs/RELEASE.md).
 
-Inputs are limited to 64 MiB inclusive, 32 million pixels and 8,192 pixels per side. A verified larger output may fit the upload cap but be too large to reopen in IMAGEIN. Reuse retains metadata, including possible GPS. Fresh encodes may drop metadata or profiles and convert 16-bit data to 8-bit. No ICC color conversion is performed.
+**Open source under the [MIT License](LICENSE).** [Contribute](CONTRIBUTING.md) · [Report an issue](https://github.com/pyrosensei/IMAGEIN/issues) · [Credits](CREDITS.md) · [Third-party notices](THIRD-PARTY.txt)
 
-## Local operation and removal
+## Demo
 
-No accounts or telemetry. The first normal run uses the executable’s current absolute path for the current user’s **IMAGEIN** Run value. Choose a stable folder before launching. Turn **Start with Windows** off from the tray before moving or deleting that file, then choose **Exit tray**. The preference marker `StartupInitialized` under `HKCU\Software\IMAGEIN` prevents future automatic re-enabling. A conflicting Run entry is left alone. Windows policies or manual startup changes can prevent sign-in launch.
+**20 seconds in IMAGEIN 0.3.2** &nbsp; · &nbsp; Windows x64 &nbsp; · &nbsp; [Play GIF](docs/media/demo.gif) &nbsp; · &nbsp; [Still preview](docs/media/editor-dark.png) &nbsp; · &nbsp; [Open the saved file](docs/media/field-school-35kb.webp)
 
-After closing all editors, remove `%LOCALAPPDATA%\IMAGEIN\Appearance` to reset the two appearance choices. This leaves the startup preference alone. If you explicitly enabled classic Explorer integration, use **File Explorer** in the desktop app to remove the command and its managed copy first. That copy lives under `%LOCALAPPDATA%\IMAGEIN\Explorer\<hash>\IMAGEIN.exe`. Close any open windows and delete the portable files. Keep your exported pictures and any recovery files. Uninstalling never requires changing a default image viewer.
+Watch the 50 KB preset produce a 47,928-byte preview. Changing the limit to **35 KB** brings it down to **34,144 bytes**. The recording compares the small print at 100%, pans across the reference code and saves a separate WebP. The original PNG’s SHA-256 stayed unchanged.
 
-[Credits and notices](CREDITS.md) · [Release checklist](docs/RELEASE.md) · [Frontend review](docs/FRONTEND.md) · [Historical 0.1 walkthrough](docs/DEMO.md)
-
-IMAGEIN is open source under the [MIT License](LICENSE). [Contributions are welcome](CONTRIBUTING.md). This repository contains development source. No signed binary release has been issued.
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/editor-dark.png">
+  <img src="docs/media/demo.gif" width="100%" alt="Recorded IMAGEIN session with a fictional student pass. Choose 50 KB, enter 35 KB, compare at actual size, pan across the text and save beside the original. The result reads Saved and verified.">
+</picture>

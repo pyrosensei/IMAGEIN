@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="282" viewBox="0 0 960 282" role="img" aria-labelledby="title desc">
+  <title id="title">How IMAGEIN saved the 35 KB sample</title>
+  <desc id="desc">A local worker checks the source and prepares an encoded result. The user inspects decoded pixels before saving. IMAGEIN checks the staged and final files against the same result.</desc>
+  <defs>
+    <linearGradient id="paper" x2="1" y2="1">
+      <stop stop-color="#161c2c"/><stop offset="1" stop-color="#122826"/>
+    </linearGradient>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="9" cy="9" r="1" fill="#53677e" opacity=".28"/>
+    </pattern>
+  </defs>
+  <rect width="960" height="282" rx="22" fill="url(#paper)"/>
+  <rect width="960" height="282" rx="22" fill="url(#dots)"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <g fill="#c4ccff" font-size="15" font-weight="700" letter-spacing="2">
+      <text x="34" y="40">LOCAL WORKER</text>
+      <text x="498" y="40" fill="#ffbf91">YOUR REVIEW</text>
+      <text x="730" y="40" fill="#76e9c9">ON DISK</text>
+    </g>
+    <g fill="#202a3d" stroke="#495776">
+      <rect x="28" y="60" width="208" height="142" rx="14"/>
+      <rect x="260" y="60" width="208" height="142" rx="14"/>
+      <rect x="492" y="60" width="208" height="142" rx="14" fill="#332d2b" stroke="#936d58"/>
+      <rect x="724" y="60" width="208" height="142" rx="14" fill="#193c38" stroke="#397e73"/>
+    </g>
+    <g fill="none" stroke="#b7c3ff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M49 82h32v24H49z M50 102l9-9 6 6 5-5 10 10"/>
+      <circle cx="72" cy="89" r="2"/>
+      <path d="M281 85h11m8 0h12m-31 10h19m8 0h4m-31 10h5m8 0h18"/>
+      <circle cx="296" cy="85" r="3"/><circle cx="304" cy="95" r="3"/><circle cx="290" cy="105" r="3"/>
+      <g stroke="#ffbf91">
+        <circle cx="525" cy="93" r="12"/><path d="M534 102l8 8m-17-28v22"/>
+      </g>
+      <g stroke="#76e9c9">
+        <circle cx="758" cy="94" r="14"/><path d="M751 94l5 5 9-10"/>
+      </g>
+      <path d="M245 126l5 5-5 5m232-10 5 5-5 5m232-10 5 5-5 5" stroke="#c7d2df"/>
+    </g>
+    <g font-size="22" font-weight="600" fill="#fafbff">
+      <text x="48" y="144">Read the PNG</text>
+      <text x="280" y="144">Fit to 35 KB</text>
+      <text x="512" y="144">Inspect WebP</text>
+      <text x="744" y="144">Save a copy</text>
+    </g>
+    <g font-size="17" fill="#d5dcef">
+      <text x="48" y="176">333,672 bytes</text>
+      <text x="280" y="176">Under 35,000 bytes</text>
+      <text x="512" y="176">1,024 × 656 pixels</text>
+      <text x="744" y="176" fill="#8ef1d7">34,144 bytes</text>
+    </g>
+    <g fill="none" stroke="#91a3be" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M596 203v15q0 6-6 6H370q-6 0-6-6v-12m-5 6 5-6 5 6"/>
+    </g>
+    <text x="480" y="257" text-anchor="middle" font-size="17" fill="#d5dcef">Change a setting and IMAGEIN prepares a new preview.</text>
+  </g>
+</svg>
