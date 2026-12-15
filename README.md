@@ -43,4 +43,4 @@ If you explicitly enabled Explorer integration, use **File Explorer** in the des
 
 [Credits and notices](CREDITS.md) · [Release checklist](docs/RELEASE.md) · [Frontend review](docs/FRONTEND.md) · [Historical 0.1 walkthrough](docs/DEMO.md)
 
-The owner and project license still need confirmation. MIT is the recommendation. No license grant, signing, publication or new distribution package is implied by this development build.
+IMAGEIN is open source under the [MIT License](LICENSE). [Contributions are welcome](CONTRIBUTING.md). This repository contains development source. No signed binary release has been issued.
