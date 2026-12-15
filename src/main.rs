@@ -9,6 +9,7 @@ mod paint;
 mod qa;
 mod timing;
 mod tray;
+mod updates;
 mod view;
 
 use imagein::{
@@ -29,12 +30,14 @@ fn wide(t: &str) -> Vec<u16> {
 }
 const READY: u32 = WM_APP + 1;
 const REDRAW: u32 = WM_APP + 2;
+const UPDATE_READY: u32 = WM_APP + 3;
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Page {
     Main,
     Appearance,
     Details,
     Explorer,
+    Updates,
     Editor,
 }
 #[derive(Clone, Copy, PartialEq)]
@@ -56,6 +59,7 @@ struct App {
     editor: editor::Editor,
     geometry: imagein::Geometry,
     return_focus: Id,
+    updates: updates::Updates,
     preferences: appearance::Preferences,
     preference_error: bool,
     theme: usize,
@@ -78,7 +82,7 @@ struct App {
     last_focus: Id,
 }
 impl App {
-    fn new(hwnd: HWND, quick: bool) -> Self {
+    fn new(hwnd: HWND, quick: bool, offline: bool) -> Self {
         let target = hwnd as usize;
         let preferences = appearance::Preferences::current();
         let (theme, accent) = preferences.load();
@@ -101,6 +105,7 @@ impl App {
             editor: Default::default(),
             geometry: Default::default(),
             return_focus: MAX,
+            updates: updates::Updates::new(offline),
             preferences,
             preference_error: false,
             theme,
@@ -366,7 +371,7 @@ impl App {
                 Page::Editor => editor::X,
                 Page::Details => WIDTH,
                 Page::Appearance => THEME + self.theme as Id,
-                Page::Explorer => BACK,
+                Page::Explorer | Page::Updates => BACK,
                 Page::Main => self.return_focus,
             },
             false,
@@ -494,6 +499,13 @@ impl App {
             APPEARANCE => self.activate_page(Page::Appearance),
             DETAILS => self.activate_page(Page::Details),
             EXPLORER => self.activate_page(Page::Explorer),
+            UPDATES if !updates::STORE => self.activate_page(Page::Updates),
+            DAILY if self.page == Page::Updates => {
+                self.updates.toggle();
+                self.layout();
+            }
+            CHECK if self.page == Page::Updates => self.check_updates(true),
+            RELEASE if self.page == Page::Updates => self.view_release(),
             BACK => self.activate_page(Page::Main),
             KEEP => {
                 self.keep = !self.keep;
@@ -536,7 +548,8 @@ impl App {
                 self.fresh = true;
                 edit = true
             }
-            ADD | REMOVE => dialogs::explorer(self.hwnd, id == ADD),
+            #[cfg(not(imagein_store))]
+            ADD | REMOVE if self.page == Page::Explorer => dialogs::explorer(self.hwnd, id == ADD),
             UNIT | FORMAT | QUALITY => {
                 let (names, choice): (&[&str], usize) = match id {
                     UNIT => (
@@ -668,8 +681,15 @@ fn main() {
         args.remove(0);
         timing::start()
     }
+    let offline = args.first().is_some_and(|s| s == "--offline");
+    if offline {
+        args.remove(0);
+    }
     let mode = args.first().and_then(|s| s.to_str()).unwrap_or("");
     if matches!(mode, "--tray" | "--tray-first" | "--tray-preview") {
+        if updates::STORE {
+            return;
+        }
         tray::run(
             mode == "--tray-first",
             mode == "--tray-preview" || cfg!(feature = "qa"),
@@ -679,7 +699,8 @@ fn main() {
     let picker = mode == "--pick";
     if matches!(mode, "--portable" | "--editor" | "--pick") {
         args.remove(0);
-    } else if regular_editor(mode) && !cfg!(feature = "qa") && !timing::enabled() {
+    } else if !updates::STORE && regular_editor(mode) && !cfg!(feature = "qa") && !timing::enabled()
+    {
         tray::ensure();
     }
     let quick = args.first().is_some_and(|s| s == "--quick");
@@ -691,5 +712,5 @@ fn main() {
     } else {
         None
     };
-    native::run(quick, path, picker);
+    native::run(quick, path, picker, offline);
 }

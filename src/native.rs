@@ -666,6 +666,10 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 update(App::received);
                 return 0;
             }
+            UPDATE_READY => {
+                update(App::update_reply);
+                return 0;
+            }
             REDRAW => {
                 update(App::layout);
                 return 0;
@@ -725,7 +729,7 @@ fn apply_icons(hwnd: HWND, dpi: u32) {
         }
     }
 }
-pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool) {
+pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool, offline: bool) {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let initialized = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0;
@@ -765,7 +769,7 @@ pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool) {
             return;
         }
         apply_icons(hwnd, GetDpiForWindow(hwnd));
-        let mut app = App::new(hwnd, quick);
+        let mut app = App::new(hwnd, quick, offline);
         app.scale = GetDpiForWindow(hwnd).max(96) as f32 / 96.;
         app.color_title();
         WINDOW.with(|c| *c.borrow_mut() = Some(app));
@@ -788,6 +792,7 @@ pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool) {
             PostMessageW(hwnd, WM_COMMAND, OPEN as usize, 0);
         }
         timing::mark("controls");
+        update(|a| a.check_updates(false));
         let mut stage = Stage::Empty;
         #[cfg(feature = "qa")]
         qa::start(hwnd);
@@ -811,6 +816,7 @@ pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool) {
             // A result posted during the modal OS picker could have been
             // delivered within that nested message pump. Drain it here too.
             update(App::received);
+            update(App::update_reply);
             if timing::enabled()
                 && let Some(current) = read(|a| a.session.stage)
                 && current != stage

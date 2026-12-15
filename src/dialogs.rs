@@ -138,6 +138,7 @@ pub fn reveal(path: &Path) -> Result<(), ()> {
         if hr < 0 { Err(()) } else { Ok(()) }
     }
 }
+#[cfg(not(imagein_store))]
 pub fn explorer(hwnd: HWND, enable: bool) {
     let prompt = if enable {
         "Add Resize with IMAGEIN… for this user?\n\nThis copies IMAGEIN into %LOCALAPPDATA%\\IMAGEIN\\Explorer and registers one command for JPG, JPEG, PNG and WebP. On Windows 11 it appears under Show more options. Your default viewer stays the same."

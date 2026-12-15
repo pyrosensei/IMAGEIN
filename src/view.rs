@@ -5,6 +5,10 @@ use imagein::{Format, Unit, display_limit, jobs::Stage};
 
 pub type Color = u32;
 pub type Id = u16;
+pub const UPDATES: Id = 120;
+pub const CHECK: Id = 121;
+pub const DAILY: Id = 122;
+pub const RELEASE: Id = 123;
 pub const MAX: Id = 10;
 pub const MAX_LABEL: Id = 9;
 pub const UNIT: Id = 11;
@@ -355,6 +359,7 @@ impl Scene {
         let mut y = self.constraints(app, rect(x, 99, bw, 0), true);
         y = self.outcome(app, rect(x, y, bw, 0), true);
         let saved = app.session.stage == Stage::Saved;
+        let y = self.update_button(app, x, y, bw);
         let foot = y.max(h - if saved { 105 } else { 62 });
         self.actions(app, rect(x, foot, bw, 44), true);
         self.total = foot + if saved { 105 } else { 62 };
@@ -408,6 +413,7 @@ impl Scene {
         let area = rect(right.x + 17, right.y + 16, rw - 34, 0);
         let mut y = self.constraints(app, area, false);
         y = self.outcome(app, rect(area.x, y, area.w, 0), false);
+        let y = self.update_button(app, area.x, y, area.w);
         let ay = y.max(right.bottom() - 95);
         self.actions(app, rect(area.x, ay, area.w, 40), false);
         let bottom = ay + 95;
@@ -948,7 +954,11 @@ impl Scene {
             let (title, body, bad) = match s.stage {
                 Stage::Empty => (
                     "Ready for a picture",
-                    "Your original stays untouched. Manage Start with Windows from the IMAGEIN tray menu.",
+                    if crate::updates::STORE {
+                        "Your original stays untouched. Updates come from Microsoft Store."
+                    } else {
+                        "Your original stays untouched. Manage Start with Windows from the IMAGEIN tray menu."
+                    },
                     false,
                 ),
                 _ if s
@@ -1111,6 +1121,31 @@ impl Scene {
             }
         }
     }
+    fn update_button(&mut self, app: &App, x: i32, y: i32, w: i32) -> i32 {
+        if crate::updates::STORE {
+            return y;
+        }
+        let u = &app.updates;
+        let (caption, face) = if let Some(v) = &u.available {
+            (format!("IMAGEIN {v} available"), Face::Selected)
+        } else {
+            (
+                if u.offline {
+                    "Updates · Offline"
+                } else if app.quick {
+                    "Check for updates…"
+                } else if u.automatic {
+                    "Updates · Daily via GitHub"
+                } else {
+                    "Updates · Manual only"
+                }
+                .into(),
+                Face::Flat,
+            )
+        };
+        self.button(UPDATES, rect(x, y, w, 30), caption, face).size = 13;
+        y + 36
+    }
     fn sheet(&mut self, app: &App, w: i32, h: i32) {
         let p = app.palette();
         let width = (w - 32).min(495);
@@ -1124,6 +1159,7 @@ impl Scene {
         let w = width - 36;
         let title = match app.page {
             Page::Appearance => "Appearance",
+            Page::Updates => "Updates",
             Page::Explorer => "File Explorer",
             _ => "Details",
         };
@@ -1249,6 +1285,60 @@ impl Scene {
                     },
                     if app.preference_error { p.bad } else { p.mute },
                 );
+            }
+            Page::Updates => {
+                let u = &app.updates;
+                let channel = if crate::updates::PREVIEW {
+                    "Preview"
+                } else {
+                    "Stable"
+                };
+                self.label(
+                    rect(x, 70, w, 24),
+                    format!("IMAGEIN {}   ·   {channel}", crate::updates::CURRENT),
+                    p.mute,
+                );
+                let status = if let Some(v) = &u.available {
+                    format!("Version {v} available")
+                } else if u.offline {
+                    "Offline for this session".into()
+                } else {
+                    "GitHub releases".into()
+                };
+                self.text(rect(x, 102, w, 27), status, p.ink, 17, true, LEFT);
+                if u.available.is_some() {
+                    self.control(
+                        RELEASE,
+                        rect(x, 137, w, 36),
+                        "View release on GitHub",
+                        Face::Primary,
+                        !u.offline,
+                    );
+                }
+                self.control(
+                    DAILY,
+                    rect(x, 182, w, 35),
+                    "Check automatically once a day",
+                    Face::Toggle(u.automatic && !u.offline),
+                    !u.offline,
+                );
+                self.text(rect(x,227,w,62),"Regular launches check GitHub. GitHub sees your IP. Photos and file paths stay local. Explorer uses cached notices. Downloads are manual.",p.mute,13,false,WRAP);
+                self.control(
+                    CHECK,
+                    rect(x, 295, w, 37),
+                    if u.busy() {
+                        "Checking…"
+                    } else {
+                        "Check for updates"
+                    },
+                    Face::Regular,
+                    !u.offline && !u.busy(),
+                );
+                self.label(rect(x, 339, w, 26), u.message, p.mute);
+            }
+            Page::Explorer if crate::updates::STORE => {
+                self.text(rect(x,80,w,100),"Right-click a JPG, PNG or WebP and choose Resize with IMAGEIN… The Windows package manages this command.",p.ink,15,false,WRAP);
+                self.text(rect(x,190,w,100),"Microsoft Store manages updates. This edition does not install a second shortcut or start a tray at sign-in.",p.mute,14,false,WRAP);
             }
             Page::Explorer => {
                 self.text(rect(x,78,w,60),"Classic menu for JPG, PNG and WebP. Windows 11 shows this under Show more options. The first menu needs a separate package.",p.ink,15,false,WRAP);

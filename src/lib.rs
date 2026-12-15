@@ -10,6 +10,7 @@ use std::{
 mod codecs;
 mod geometry;
 mod input;
+#[cfg(not(imagein_store))]
 pub mod integration;
 pub mod jobs;
 mod jpeg;
