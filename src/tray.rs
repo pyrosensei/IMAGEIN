@@ -311,6 +311,23 @@ pub fn run(first: bool, preview: bool) {
 mod tests {
     use super::*;
     #[test]
+    fn explorer_does_not_touch_startup_even_after_tray_exit() {
+        for (entry, initialized, expected) in [
+            (None, false, State::New),
+            (None, true, State::Disabled),
+            (Some("stable --tray"), true, State::Other),
+        ] {
+            for mode in ["--portable", "--quick"] {
+                let mut current = state(entry, initialized, "managed --tray");
+                if crate::regular_editor(mode) {
+                    current = State::Enabled;
+                }
+                assert_eq!(current, expected);
+            }
+        }
+        assert!(crate::regular_editor(""));
+    }
+    #[test]
     fn defaults_once_and_respects_opt_out() {
         let cmd = startup_command(Path::new(r"C:\My Files\IMAGEIN.exe")).unwrap();
         assert_eq!(cmd, r#""C:\My Files\IMAGEIN.exe" --tray"#);

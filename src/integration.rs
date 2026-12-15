@@ -28,7 +28,10 @@ fn ensure_safe(path: &Path) -> Result<&str, String> {
     Ok(value)
 }
 fn command(exe: &Path) -> Result<String, String> {
-    Ok(format!("\"{}\" --quick \"%1\"", ensure_safe(exe)?))
+    Ok(format!(
+        "\"{}\" --portable --quick \"%1\"",
+        ensure_safe(exe)?
+    ))
 }
 fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -148,6 +151,14 @@ fn fields(key: &str, exe: &Path) -> Result<[Field; 4], String> {
     ])
 }
 
+// Only the exact prior v1 value for the same marked copy is eligible.
+// Never normalize extra arguments, whitespace, casing or other paths.
+fn owned_value(actual: &str, expected: &str, field: &str, key: &str, exe: &Path) -> bool {
+    actual == expected
+        || (field == format!(r"{key}\command")
+            && actual == format!("\"{}\" --quick \"%1\"", exe.display()))
+}
+
 /// Check all extensions before staging a build or changing any values.
 /// The legacy verb is read only on enable. It is never an ownership claim.
 fn preflight(
@@ -171,11 +182,12 @@ fn preflight(
         let marker = reg.get(&key, OWNER).map_err(registry_err)?;
         if let Some(hash) = marker.as_deref().and_then(hash_of) {
             // Repair missing fields, but never overwrite a customized verb.
-            for (k, name, expected) in fields(&key, &installed(dir, hash))? {
+            let exe = installed(dir, hash);
+            for (k, name, expected) in fields(&key, &exe)? {
                 if reg
                     .get(&k, name)
                     .map_err(registry_err)?
-                    .is_some_and(|value| value != expected)
+                    .is_some_and(|value| !owned_value(&value, &expected, &k, &key, &exe))
                 {
                     return Err(format!(
                         "The {ext} IMAGEIN command was modified. No changes made."
@@ -210,8 +222,13 @@ fn apply(reg: &mut impl Registry, dir: &Path, source: Option<&Path>) -> Result<S
     } else {
         for (key, hash) in owned {
             let cmd = format!(r"{key}\command");
-            for (k, name, expected) in fields(&key, &installed(dir, &hash))? {
-                if reg.get(&k, name).map_err(registry_err)? == Some(expected) {
+            let exe = installed(dir, &hash);
+            for (k, name, expected) in fields(&key, &exe)? {
+                if reg
+                    .get(&k, name)
+                    .map_err(registry_err)?
+                    .is_some_and(|v| owned_value(&v, &expected, &k, &key, &exe))
+                {
                     reg.remove(&k, name).map_err(registry_err)?;
                 }
             }
@@ -363,7 +380,7 @@ mod tests {
         );
         assert_eq!(
             reg.get(&format!(r"{key}\command"), "").unwrap().unwrap(),
-            format!("\"{}\" --quick \"%1\"", dst.display())
+            format!("\"{}\" --portable --quick \"%1\"", dst.display())
         );
         assert_eq!(
             reg.get(&key, "MultiSelectModel").unwrap().as_deref(),
@@ -388,6 +405,36 @@ mod tests {
         assert!(moved.exists());
         assert_eq!(reg.0.len(), 2);
         assert_eq!(reg.get(&key, "Other").unwrap().as_deref(), Some("keep"));
+    }
+    #[test]
+    fn exact_old_shell_command_upgrades_and_removes_without_claiming_variations() {
+        let dir = crate::test_dir("prior command");
+        let install = dir.join("helper");
+        let src = dir.join("test app.exe");
+        fs::write(&src, b"v1").unwrap();
+        let mut reg = Fixture::default();
+        let exe = installed(&install, &digest(b"v1"));
+        let cmd = format!(r"{}\command", root(".png"));
+        let prior = format!("\"{}\" --quick \"%1\"", exe.display());
+        apply(&mut reg, &install, Some(&src)).unwrap();
+        for other in [
+            format!("{prior} --extra"),
+            format!("\"{}\" --quick \"%1\"", src.display()),
+        ] {
+            reg.put(&cmd, "", &other).unwrap();
+            let before = reg.0.clone();
+            assert!(apply(&mut reg, &install, Some(&src)).is_err());
+            assert!(apply(&mut reg, &install, None).is_err());
+            assert_eq!(reg.0, before);
+            assert!(exe.exists());
+        }
+        reg.put(&cmd, "", &prior).unwrap();
+        apply(&mut reg, &install, Some(&src)).unwrap();
+        assert_eq!(reg.get(&cmd, "").unwrap(), Some(command(&exe).unwrap()));
+        reg.put(&cmd, "", &prior).unwrap();
+        apply(&mut reg, &install, None).unwrap();
+        assert!(reg.0.is_empty());
+        assert!(!exe.exists());
     }
     #[test]
     fn foreign_key_not_claimed() {

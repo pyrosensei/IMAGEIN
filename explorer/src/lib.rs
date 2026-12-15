@@ -344,7 +344,7 @@ unsafe extern "system" fn state(_: Ptr, array: Ptr, _: i32, out: *mut i32) -> HR
 }
 fn launch_args(exe: &Path, path: &Path) -> Command {
     let mut cmd = Command::new(exe);
-    cmd.arg("--quick").arg(path);
+    cmd.arg("--portable").arg("--quick").arg(path);
     cmd
 }
 unsafe extern "system" fn invoke(_: Ptr, array: Ptr, _: Ptr) -> HRESULT {

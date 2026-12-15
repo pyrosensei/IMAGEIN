@@ -51,7 +51,11 @@ fn unicode_paths_are_one_argument_and_only_supported_suffixes_match() {
         assert_eq!(cmd.get_program(), exe);
         assert_eq!(
             cmd.get_args().collect::<Vec<_>>(),
-            [OsStr::new("--quick"), path.as_os_str()]
+            [
+                OsStr::new("--portable"),
+                OsStr::new("--quick"),
+                path.as_os_str()
+            ]
         );
     }
     for bad in [
@@ -149,7 +153,12 @@ fn factory_real_shell_arrays_and_unload() {
             let args = std::mem::take(&mut *LAUNCHED.lock().unwrap());
             assert_eq!(
                 args,
-                [exe.as_os_str(), OsStr::new("--quick"), path.as_os_str()]
+                [
+                    exe.as_os_str(),
+                    OsStr::new("--portable"),
+                    OsStr::new("--quick"),
+                    path.as_os_str()
+                ]
             );
         }
         assert_eq!((verb.base.Release)(command), 0);

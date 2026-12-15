@@ -638,6 +638,21 @@ impl App {
     }
 }
 
+// Quick launch also bypasses startup for the original v1 Explorer command.
+// Only an explicit launch of the desktop editor can initialize sign-in.
+fn regular_editor(mode: &str) -> bool {
+    !matches!(
+        mode,
+        "--quick"
+            | "--portable"
+            | "--pick"
+            | "--editor"
+            | "--tray"
+            | "--tray-first"
+            | "--tray-preview"
+    )
+}
+
 fn main() {
     let mut args: Vec<_> = std::env::args_os().skip(1).collect();
     if args.first().is_some_and(|s| s == "--timings") {
@@ -655,7 +670,7 @@ fn main() {
     let picker = mode == "--pick";
     if matches!(mode, "--portable" | "--editor" | "--pick") {
         args.remove(0);
-    } else if !cfg!(feature = "qa") && !timing::enabled() {
+    } else if regular_editor(mode) && !cfg!(feature = "qa") && !timing::enabled() {
         tray::ensure();
     }
     let quick = args.first().is_some_and(|s| s == "--quick");
