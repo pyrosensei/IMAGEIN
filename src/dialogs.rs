@@ -1,7 +1,7 @@
 //! Owned system dialogs and shell actions. Main commands are not dispatched
 //! during the nested modal loop (the window is already borrowed by the caller).
 use crate::wide;
-use fits::Format;
+use imagein::Format;
 use std::{
     ffi::OsString,
     os::windows::ffi::{OsStrExt, OsStringExt},
@@ -140,11 +140,11 @@ pub fn reveal(path: &Path) -> Result<(), ()> {
 }
 pub fn explorer(hwnd: HWND, enable: bool) {
     let prompt = if enable {
-        "Add Resize with Fits… for this user?\n\nThis copies Fits into %LOCALAPPDATA%\\Fits\\Explorer and registers one command for JPG, JPEG, PNG and WebP. On Windows 11 it appears under Show more options. Your default viewer stays the same."
+        "Add Resize with IMAGEIN… for this user?\n\nThis copies IMAGEIN into %LOCALAPPDATA%\\IMAGEIN\\Explorer and registers one command for JPG, JPEG, PNG and WebP. On Windows 11 it appears under Show more options. Your default viewer stays the same."
     } else {
-        "Remove the Fits right-click command for this user and its managed copy? This leaves the portable application and your pictures in place."
+        "Remove the IMAGEIN right-click command for this user and its managed copy? This leaves the portable application and your pictures in place."
     };
-    let title = wide("Fits · File Explorer");
+    let title = wide("IMAGEIN · File Explorer");
     if unsafe {
         MessageBoxW(
             hwnd,
@@ -156,7 +156,7 @@ pub fn explorer(hwnd: HWND, enable: bool) {
     {
         return;
     }
-    let (message, kind) = match fits::integration::change(enable) {
+    let (message, kind) = match imagein::integration::change(enable) {
         Ok(v) => (v, MB_ICONINFORMATION),
         Err(e) => (e, MB_ICONERROR),
     };

@@ -70,11 +70,11 @@ fn main() {
         return;
     }
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    fs::write(out.join("fits.ico"), icon()).unwrap();
+    fs::write(out.join("IMAGEIN.ico"), icon()).unwrap();
     let version = env!("CARGO_PKG_VERSION");
     let tuple = version.replace('.', ",");
     let rc = format!(
-        r#"101 ICON "fits.ico"
+        r#"101 ICON "IMAGEIN.ico"
 1 VERSIONINFO
 FILEVERSION {tuple},0
 PRODUCTVERSION {tuple},0
@@ -85,11 +85,11 @@ BEGIN
  BEGIN
   BLOCK "040904b0"
   BEGIN
-    VALUE "FileDescription", "Fits - verified image copies\0"
+    VALUE "FileDescription", "Resize and compress images for upload\0"
     VALUE "FileVersion", "{version}.0\0"
-    VALUE "InternalName", "Fits\0"
-    VALUE "OriginalFilename", "Fits.exe\0"
-    VALUE "ProductName", "Fits\0"
+    VALUE "InternalName", "IMAGEIN\0"
+    VALUE "OriginalFilename", "IMAGEIN.exe\0"
+    VALUE "ProductName", "IMAGEIN\0"
     VALUE "ProductVersion", "{version}\0"
   END
  END
@@ -100,15 +100,15 @@ BEGIN
 END
 "#
     );
-    fs::write(out.join("fits.rc"), rc).unwrap();
+    fs::write(out.join("IMAGEIN.rc"), rc).unwrap();
     let status = Command::new("windres")
         .current_dir(&out)
-        .args(["-i", "fits.rc", "-O", "coff", "-o", "fits-res.o"])
+        .args(["-i", "IMAGEIN.rc", "-O", "coff", "-o", "IMAGEIN-res.o"])
         .status()
         .expect("Install windres (LLVM-MinGW) and put its bin folder on PATH.");
-    assert!(status.success(), "Cannot compile the Fits resources.");
+    assert!(status.success(), "Cannot compile the IMAGEIN resources.");
     println!(
-        "cargo:rustc-link-arg-bin=fits={}",
-        out.join("fits-res.o").display()
+        "cargo:rustc-link-arg-bin=IMAGEIN={}",
+        out.join("IMAGEIN-res.o").display()
     );
 }

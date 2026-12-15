@@ -1,7 +1,7 @@
 //! Device-independent layout. The native host creates named buttons and
 //! standard edit controls from the interactive nodes in this scene.
 use crate::{App, Page, Zoom};
-use fits::{Format, Unit, display_limit, jobs::Stage};
+use imagein::{Format, Unit, display_limit, jobs::Stage};
 
 pub type Color = u32;
 pub type Id = u16;
@@ -339,8 +339,8 @@ impl Scene {
         } else {
             self.draws
                 .push(Draw::Tick(rect(15, 10, 29, 29), p.brand, p.on));
-            self.text(rect(55, 6, 56, 35), "Fits", p.ink, 22, true, LEFT);
-            self.button(OPEN, rect(109, 8, 112, 32), "Open image…", Face::Regular);
+            self.text(rect(55, 6, 94, 35), "IMAGEIN", p.ink, 20, true, LEFT);
+            self.button(OPEN, rect(154, 8, 112, 32), "Open image…", Face::Regular);
             self.button(
                 EXPLORER,
                 rect(width - 373, 8, 121, 32),
@@ -678,10 +678,10 @@ impl Scene {
         let compact = w < 762;
         self.draws
             .push(Draw::Tick(rect(pad + 2, 14, 31, 31), p.brand, p.on));
-        self.text(rect(pad + 43, 9, 60, 40), "Fits", p.ink, 24, true, LEFT);
+        self.text(rect(pad + 43, 9, 90, 40), "IMAGEIN", p.ink, 20, true, LEFT);
         self.button(
             OPEN,
-            rect(pad + 99, 12, if compact { 76 } else { 125 }, 35),
+            rect(pad + 139, 12, if compact { 76 } else { 125 }, 35),
             if compact { "Open…" } else { "Open image…" },
             Face::Regular,
         )
@@ -1190,7 +1190,7 @@ impl Scene {
             let (title, body, bad) = match s.stage {
                 Stage::Empty => (
                     "Ready for a picture",
-                    "Fits works locally. Your original stays untouched.",
+                    "IMAGEIN works locally. Your original stays untouched.",
                     false,
                 ),
                 _ if s.error.is_some() => ("Check the request", s.error.as_deref().unwrap(), true),
@@ -1432,8 +1432,8 @@ impl Scene {
                 self.label(rect(x, 337, w, 26), "Applies to this window only.", p.mute);
             }
             Page::Explorer => {
-                self.text(rect(x,78,w,60),"Add “Resize with Fits…” for JPG, PNG and WebP. On Windows 11, use Show more options.",p.ink,15,false,WRAP);
-                self.text(rect(x,146,w,97),"For this user only. Fits copies this build to Local App Data and adds a right-click command. Your default viewer stays the same. Add again to repair or update.",p.mute,14,false,WRAP);
+                self.text(rect(x,78,w,60),"Add “Resize with IMAGEIN…” for JPG, PNG and WebP. On Windows 11, use Show more options.",p.ink,15,false,WRAP);
+                self.text(rect(x,146,w,97),"For this user only. IMAGEIN copies this build to Local App Data and adds a right-click command. Your default viewer stays the same. Add again to repair or update.",p.mute,14,false,WRAP);
                 self.button(
                     ADD,
                     rect(x, 251, w, 42),

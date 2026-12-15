@@ -2,7 +2,7 @@
 param([string]$Out=".lab\captures-$(Get-Date -Format yyyyMMdd-HHmmss)", [string[]]$Only=@(), [switch]$SkipBuild)
 $ErrorActionPreference="Stop"
 if(!$SkipBuild){
-    cargo build --release --locked --offline --features qa --bin fits
+    cargo build --release --locked --offline --features qa --bin IMAGEIN
     if($LASTEXITCODE){throw "QA build failed"}
 }
 $folder=(New-Item -ItemType Directory -Path $Out).FullName
@@ -21,10 +21,10 @@ if(Test-Path .lab\Signature.png){
 if(Test-Path .lab\Flowers.jpg){$cases['phone']=(Resolve-Path .lab\Flowers.jpg).Path}
 if(Test-Path .lab\dawn.png){$cases['screen']=(Resolve-Path .lab\dawn.png).Path}
 try{
-    $env:FITS_QA_DIR=$folder
+    $env:IMAGEIN_QA_DIR=$folder
     foreach($name in $cases.Keys){
         if($Only.Count -and $name -notin $Only){continue}
-        $env:FITS_QA=$name
+        $env:IMAGEIN_QA=$name
         $opts=@{}
         if($cases[$name]){
             $file=$cases[$name]
@@ -34,7 +34,7 @@ try{
             if($name -in @('quick','inspect','saved','error','invalid','original','details','custom','webp','rapid','quick-small','missing','corrupt','multiple','transparent','alpha','bounds')){$argv='--quick '+$argv}
             $opts.ArgumentList=$argv
         }
-        $p=Start-Process -FilePath "$PWD\target\release\fits.exe" @opts -PassThru -Wait -RedirectStandardError "$folder\$name.log"
+        $p=Start-Process -FilePath "$PWD\target\release\IMAGEIN.exe" @opts -PassThru -Wait -RedirectStandardError "$folder\$name.log"
         if($p.ExitCode -or !(Test-Path "$folder\$name.png")){
             Get-Content "$folder\$name.log"
             throw "Failed $name"
@@ -42,7 +42,7 @@ try{
         Write-Output "$name ok"
     }
 }finally{
-    Remove-Item -LiteralPath Env:FITS_QA -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath Env:FITS_QA_DIR -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath Env:IMAGEIN_QA -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath Env:IMAGEIN_QA_DIR -ErrorAction SilentlyContinue
 }
 Write-Output $folder

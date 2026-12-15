@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-//! Fits for Windows. No persistent settings, background service or network.
+//! IMAGEIN for Windows. No persistent settings, background service or network.
 mod dialogs;
 mod native;
 mod paint;
@@ -8,7 +8,7 @@ mod qa;
 mod timing;
 mod view;
 
-use fits::{
+use imagein::{
     Format, Request, Unit,
     jobs::{Session, Stage, one_path},
     parse_limit,
@@ -117,7 +117,10 @@ impl App {
             .path
             .as_deref()
             .and_then(|p| p.file_name())
-            .map_or_else(|| "Fits".to_owned(), |n| n.to_string_lossy().into_owned())
+            .map_or_else(
+                || "IMAGEIN".to_owned(),
+                |n| n.to_string_lossy().into_owned(),
+            )
     }
     fn source_info(&self) -> String {
         if let Some(p) = &self.session.photo {

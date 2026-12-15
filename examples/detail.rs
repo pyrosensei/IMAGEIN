@@ -1,7 +1,7 @@
 //! Inspect the same region on the oriented original grid in several encodes.
 //! detail NEW.png X Y W H ORIGINAL COMPARISON [COMPARISON ...]
 //! The left block always shows the source at 1:1. Blocks are separated by 8 px.
-use fits::Photo;
+use imagein::Photo;
 use std::{env, fs::File, io::BufWriter, path::Path};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = env::args().skip(1).collect::<Vec<_>>();

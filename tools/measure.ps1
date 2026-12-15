@@ -1,5 +1,5 @@
 # PowerShell 7. Separate control readiness, preview and memory. No cache purge.
-param([string]$Exe="dist\Fits.exe",[string]$Baseline="",[string]$Output=".lab\measure-$(Get-Date -Format yyyyMMdd-HHmmss)",
+param([string]$Exe="target\release\IMAGEIN.exe",[string]$Baseline="",[string]$Output=".lab\measure-$(Get-Date -Format yyyyMMdd-HHmmss)",
       [int]$Runs=3,[string[]]$Samples=@('empty','pass','photo','screen','alpha'))
 $ErrorActionPreference="Stop"
 $dir=(New-Item -ItemType Directory -Path $Output).FullName
@@ -10,7 +10,7 @@ if($Baseline){$builds['v0.1']=(Resolve-Path -LiteralPath $Baseline).Path}
 $builds['full']=$built
 $builds['quick']=$built
 $freq=[Diagnostics.Stopwatch]::Frequency
-function Get-FitsMarker([string[]]$lines,[string]$tag,[long]$from) {
+function Get-ImageinMarker([string[]]$lines,[string]$tag,[long]$from) {
     $line=$lines | Where-Object {$_ -match "^$tag [0-9]+$"} | Select-Object -First 1
     if($line){return [Math]::Round((([long]($line.Split(' ')[1]))-$from)*1000.0/$freq,2)}
 }
@@ -48,8 +48,8 @@ foreach($mode in $builds.Keys){
             $events=Get-Content -LiteralPath $log
             $record=[pscustomobject]@{
                 Mode=$mode;Sample=$sample;Run=$i;Cache=if($i -eq 1){'first'}else{'warm'}
-                HandleMs=$handle;ControlsMs=Get-FitsMarker $events 'controls' $beg
-                PreviewMs=Get-FitsMarker $events 'ready' $beg
+                HandleMs=$handle;ControlsMs=Get-ImageinMarker $events 'controls' $beg
+                PreviewMs=Get-ImageinMarker $events 'ready' $beg
                 WorkingMiB=$ws;PrivateMiB=$priv;PeakMiB=$peak;IdleCpuMs2s=$idle
                 Executable=(Get-FileHash -LiteralPath $file).Hash
             }

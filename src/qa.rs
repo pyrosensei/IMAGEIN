@@ -4,7 +4,7 @@ use crate::{
     native::{client, read, update},
     *,
 };
-use fits::jobs::Stage;
+use imagein::jobs::Stage;
 use std::{
     cell::Cell,
     fs,
@@ -71,7 +71,7 @@ fn capture(hwnd: HWND, destination: &Path) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 pub fn start(hwnd: HWND) {
-    if std::env::var_os("FITS_QA").is_some() {
+    if std::env::var_os("IMAGEIN_QA").is_some() {
         SINCE.set(Some(Instant::now()));
         unsafe {
             SetTimer(hwnd, TIMER, 50, None);
@@ -209,7 +209,7 @@ fn check(app: &App, name: &str) {
     }
 }
 pub fn step(hwnd: HWND) {
-    let name = std::env::var("FITS_QA").unwrap();
+    let name = std::env::var("IMAGEIN_QA").unwrap();
     let tick = STEP.get();
     if tick == 0 {
         update(|a| setup(a, &name));
@@ -244,7 +244,7 @@ pub fn step(hwnd: HWND) {
         );
     }
     read(|a| check(a, &name));
-    let out = PathBuf::from(std::env::var_os("FITS_QA_DIR").expect("FITS_QA_DIR required"));
+    let out = PathBuf::from(std::env::var_os("IMAGEIN_QA_DIR").expect("IMAGEIN_QA_DIR required"));
     capture(hwnd, &out.join(format!("{name}.png"))).unwrap();
     eprintln!("scene {name} ok");
     unsafe {

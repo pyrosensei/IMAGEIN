@@ -1,4 +1,4 @@
-//! QA only. Run from the Fits directory with
+//! QA only. Run from the project root with
 //! cargo run --locked --offline --release --example resampling
 //! Synthetic opaque RGB, no image files as input and no codec or sharpening.
 //! The sample strips pair encoded sRGB on the left and linear light on the right.

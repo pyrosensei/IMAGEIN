@@ -1,4 +1,4 @@
-//! Byte-level fixtures independent of Fits' encoders and orientation code.
+//! Byte-level fixtures independent of IMAGEIN' encoders and orientation code.
 //! Original 5 x 3 raster, in storage order: ABCDE / FGHIJ / KLMNO.
 use crate::{Format, Geometry, Header, Photo, Pixels, Recipe, Region, Request, Source, test_dir};
 use image::{ExtendedColorType, codecs::webp::WebPEncoder};

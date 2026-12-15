@@ -1,9 +1,13 @@
 [package]
-name = "fits"
+name = "imagein"
 version = "0.3.0"
 edition = "2024"
 publish = false
-description = "Make a verified JPG, PNG or WebP copy below an upload limit on Windows"
+description = "Resize and compress images for upload"
+
+[[bin]]
+name = "IMAGEIN"
+path = "src/main.rs"
 
 [features]
 qa = []

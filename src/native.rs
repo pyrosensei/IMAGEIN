@@ -179,9 +179,9 @@ impl App {
             SetWindowTextW(
                 self.hwnd,
                 wide(if self.quick {
-                    "Resize with Fits"
+                    "Resize with IMAGEIN"
                 } else {
-                    "Fits"
+                    "IMAGEIN"
                 })
                 .as_ptr(),
             );
@@ -665,7 +665,7 @@ pub fn run(quick: bool, path: Option<Result<PathBuf, String>>) {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let initialized = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0;
-        let class = wide("FitsWindow.2");
+        let class = wide("IMAGEINWindow.2");
         let instance = GetModuleHandleW(null());
         let wc = WNDCLASSW {
             lpfnWndProc: Some(procedure),
@@ -680,7 +680,11 @@ pub fn run(quick: bool, path: Option<Result<PathBuf, String>>) {
             return;
         }
         let r = desired(quick, cursor_monitor(), None);
-        let title = wide(if quick { "Resize with Fits" } else { "Fits" });
+        let title = wide(if quick {
+            "Resize with IMAGEIN"
+        } else {
+            "IMAGEIN"
+        });
         let hwnd = CreateWindowExW(
             EX_STYLE,
             class.as_ptr(),

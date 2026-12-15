@@ -1,6 +1,6 @@
 //! Exercise the actual image session without a window. One thread of control,
 //! blocking on completion events. Repeated cycles never reuse a destination.
-use fits::{
+use imagein::{
     Format, Request,
     jobs::{Session, Stage},
 };

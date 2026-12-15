@@ -1,6 +1,6 @@
 //! Exercise the production pipeline. Never overwrite an earlier run.
 //! Additional switches: --keep --fresh --white --resize-png --q=80 --width=600 --height=800
-use fits::{
+use imagein::{
     Exact, Format, Geometry, Padding, Photo, Recipe, Region, Request, Source, Unit, metrics,
     parse_limit,
 };
@@ -201,7 +201,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let fit = ms(start);
                 let t = Instant::now();
                 let out = if proof.original {
-                    fits::ensure_original(&photo)?;
+                    imagein::ensure_original(&photo)?;
                     path.clone()
                 } else {
                     let dest =
@@ -263,7 +263,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let setting = proof.setting();
                 if proof.exceeds_input_limit() {
                     println!(
-                        "  Verified export exceeds 64 MiB. Fits cannot reopen it as a new input."
+                        "  Verified export exceeds 64 MiB. IMAGEIN cannot reopen it as a new input."
                     );
                 }
                 println!(

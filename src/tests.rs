@@ -502,7 +502,7 @@ fn staging_validation_failure_only_cleans_our_file() {
     let mut bad = fit(&source, Request::default());
     Arc::make_mut(&mut bad.bytes).truncate(30);
     bad.size = bad.bytes.len();
-    let unrelated = dir.join(".fits-999-1.tmp");
+    let unrelated = dir.join(".imagein-999-1.tmp");
     fs::write(&unrelated, b"belongs to someone else").unwrap();
     assert!(bad.save(&source, None).is_err());
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
@@ -905,7 +905,7 @@ fn stale_source_rejects_save_and_discards_the_ready_proof() {
     s.open(Ok(p.path.clone()));
     wait(&mut s, &rx);
     assert_eq!(s.stage, Stage::Ready);
-    fs::write(&p.path, b"changed outside Fits").unwrap();
+    fs::write(&p.path, b"changed outside IMAGEIN").unwrap();
     s.save(None);
     wait(&mut s, &rx);
     assert!(s.proof.is_none() && s.photo.is_none() && s.source.is_none());

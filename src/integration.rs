@@ -7,17 +7,21 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const OWNER: &str = "Fits.Owner";
-const NAME: &str = "Resize with Fits…";
+const OWNER: &str = "IMAGEIN.Owner";
+const NAME: &str = "Resize with IMAGEIN…";
+const PREFIX: &str = "imagein-explorer-v1/";
 const EXTENSIONS: [&str; 4] = [".jpg", ".jpeg", ".png", ".webp"];
 
 fn root(ext: &str) -> String {
-    format!(r"Software\Classes\SystemFileAssociations\{ext}\shell\Fits.Resize")
+    format!(r"Software\Classes\SystemFileAssociations\{ext}\shell\IMAGEIN.Resize")
+}
+fn legacy_command(ext: &str) -> String {
+    format!(r"Software\Classes\SystemFileAssociations\{ext}\shell\Fits.Resize\command")
 }
 fn ensure_safe(path: &Path) -> Result<&str, String> {
     let value = path
         .to_str()
-        .ok_or("Choose a standard Unicode folder for Fits.")?;
+        .ok_or("Choose a standard Unicode folder for IMAGEIN.")?;
     if !path.is_absolute() || value.contains(['"', '%', '\0']) {
         return Err("The local app data path cannot be quoted safely.".into());
     }
@@ -30,11 +34,11 @@ fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 fn installed(dir: &Path, hash: &str) -> PathBuf {
-    dir.join(hash).join("Fits.exe")
+    dir.join(hash).join("IMAGEIN.exe")
 }
 fn hash_of(marker: &str) -> Option<&str> {
     marker
-        .strip_prefix("fits-explorer-v1/")
+        .strip_prefix(PREFIX)
         .filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
 }
 
@@ -91,7 +95,7 @@ fn stage(dir: &Path, src: &Path) -> Result<(String, PathBuf), String> {
     let dst = installed(dir, &hash);
     ensure_safe(&dst)?;
     let folder = dst.parent().unwrap();
-    fs::create_dir_all(folder).map_err(|_| "Cannot create the Fits Explorer folder.")?;
+    fs::create_dir_all(folder).map_err(|_| "Cannot create the IMAGEIN Explorer folder.")?;
     if !dst.exists() {
         use std::io::Write;
         let mut file = fs::File::create_new(&dst)
@@ -108,7 +112,7 @@ fn stage(dir: &Path, src: &Path) -> Result<(String, PathBuf), String> {
     }
     if !fs::read(&dst).is_ok_and(|data| data == bytes) {
         return Err(
-            "The existing Explorer copy differs. Move it aside before repairing Fits.".into(),
+            "The existing Explorer copy differs. Move it aside before repairing IMAGEIN.".into(),
         );
     }
     Ok((hash, dst))
@@ -133,62 +137,89 @@ fn registry_err(e: io::Error) -> String {
     format!("Could not update File Explorer. {e}")
 }
 
-fn apply(reg: &mut impl Registry, dir: &Path, source: Option<&Path>) -> Result<String, String> {
+type Field = (String, &'static str, String);
+
+fn fields(key: &str, exe: &Path) -> Result<[Field; 4], String> {
+    Ok([
+        (key.into(), "", NAME.into()),
+        (key.into(), "Icon", format!("\"{}\",0", ensure_safe(exe)?)),
+        (key.into(), "MultiSelectModel", "Single".into()),
+        (format!(r"{key}\command"), "", command(exe)?),
+    ])
+}
+
+/// Check all extensions before staging a build or changing any values.
+/// The legacy verb is read only on enable. It is never an ownership claim.
+fn preflight(
+    reg: &impl Registry,
+    dir: &Path,
+    enable: bool,
+) -> Result<Vec<(String, String)>, String> {
     let mut owned = Vec::new();
-    let mut old = BTreeSet::new();
     for ext in EXTENSIONS {
+        if enable
+            && reg
+                .get(&legacy_command(ext), "")
+                .map_err(registry_err)?
+                .is_some_and(|cmd| !cmd.trim().is_empty())
+        {
+            return Err(format!(
+                "The old Fits command is still installed for {ext}. Open the old Fits build and remove its Explorer command before enabling IMAGEIN. No changes made."
+            ));
+        }
         let key = root(ext);
         let marker = reg.get(&key, OWNER).map_err(registry_err)?;
         if let Some(hash) = marker.as_deref().and_then(hash_of) {
-            old.insert(hash.to_owned());
+            // Repair missing fields, but never overwrite a customized verb.
+            for (k, name, expected) in fields(&key, &installed(dir, hash))? {
+                if reg
+                    .get(&k, name)
+                    .map_err(registry_err)?
+                    .is_some_and(|value| value != expected)
+                {
+                    return Err(format!(
+                        "The {ext} IMAGEIN command was modified. No changes made."
+                    ));
+                }
+            }
             owned.push((key, hash.to_owned()));
-        } else if source.is_some() && reg.occupied(&key).map_err(registry_err)? {
+        } else if enable && reg.occupied(&key).map_err(registry_err)? {
             return Err(format!(
-                "A different command already uses the {ext} Fits key. No changes made."
+                "A different command already uses the {ext} IMAGEIN key. No changes made."
             ));
         }
     }
+    Ok(owned)
+}
+
+fn apply(reg: &mut impl Registry, dir: &Path, source: Option<&Path>) -> Result<String, String> {
+    let owned = preflight(reg, dir, source.is_some())?;
+    let mut old: BTreeSet<_> = owned.iter().map(|(_, hash)| hash.clone()).collect();
     let result = if let Some(src) = source {
         let (hash, dst) = stage(dir, src)?;
-        let marker = format!("fits-explorer-v1/{hash}");
-        let icon = format!("\"{}\",0", ensure_safe(&dst)?);
-        let launch = command(&dst)?;
+        let marker = format!("{PREFIX}{hash}");
         for ext in EXTENSIONS {
-            let k = root(ext);
-            for (n, v) in [
-                (OWNER, marker.as_str()),
-                ("", NAME),
-                ("Icon", &icon),
-                ("MultiSelectModel", "Single"),
-            ] {
-                reg.put(&k, n, v).map_err(registry_err)?;
+            let key = root(ext);
+            reg.put(&key, OWNER, &marker).map_err(registry_err)?;
+            for (k, name, value) in fields(&key, &dst)? {
+                reg.put(&k, name, &value).map_err(registry_err)?;
             }
-            reg.put(&format!(r"{k}\command"), "", &launch)
-                .map_err(registry_err)?;
         }
         old.remove(&hash);
         "Added for this user. On Windows 11, look in Show more options."
     } else {
         for (key, hash) in owned {
             let cmd = format!(r"{key}\command");
-            let exe = installed(dir, &hash);
-            let launch = command(&exe)?;
-            let icon = format!("\"{}\",0", ensure_safe(&exe)?);
-            for (k, n, v) in [
-                (&cmd, "", launch.as_str()),
-                (&key, "", NAME),
-                (&key, "Icon", icon.as_str()),
-                (&key, "MultiSelectModel", "Single"),
-            ] {
-                if reg.get(k, n).map_err(registry_err)?.as_deref() == Some(v) {
-                    reg.remove(k, n).map_err(registry_err)?;
+            for (k, name, expected) in fields(&key, &installed(dir, &hash))? {
+                if reg.get(&k, name).map_err(registry_err)? == Some(expected) {
+                    reg.remove(&k, name).map_err(registry_err)?;
                 }
             }
             reg.prune(&cmd).map_err(registry_err)?;
             reg.remove(&key, OWNER).map_err(registry_err)?;
             reg.prune(&key).map_err(registry_err)?;
         }
-        "Removed the Fits command for this user."
+        "Removed the IMAGEIN command for this user."
     };
     let mut clean = true;
     for hash in old {
@@ -198,7 +229,7 @@ fn apply(reg: &mut impl Registry, dir: &Path, source: Option<&Path>) -> Result<S
         Ok(result.into())
     } else {
         Ok(format!(
-            "{result}\nA copy was in use or modified. After closing Fits, check {}.",
+            "{result}\nA copy was in use or modified. After closing IMAGEIN, check {}.",
             dir.display()
         ))
     }
@@ -210,7 +241,7 @@ pub fn change(enable: bool) -> Result<String, String> {
     use windows_sys::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
     let folder =
         PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("Cannot find Local App Data.")?)
-            .join(r"Fits\Explorer");
+            .join(r"IMAGEIN\Explorer");
     let exe = std::env::current_exe().map_err(|_| "Cannot locate this executable.")?;
     let mut live = Live(winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER));
     let result = apply(&mut live, &folder, enable.then_some(exe.as_path()));
@@ -254,6 +285,63 @@ mod tests {
             Ok(())
         }
     }
+
+    #[test]
+    fn legacy_command_blocks_enable_only() {
+        let dir = Path::new("unused");
+        for ext in EXTENSIONS {
+            let mut reg = Fixture::default();
+            let cmd = legacy_command(ext);
+            reg.put(&cmd, "", r#""old build.exe" --quick "%1""#)
+                .unwrap();
+            let before = reg.0.clone();
+            let error = apply(&mut reg, dir, Some(Path::new("unused.exe"))).unwrap_err();
+            assert!(error.contains(ext) && error.contains("old Fits build"));
+            apply(&mut reg, dir, None).unwrap();
+            assert_eq!(reg.0, before);
+            reg.remove(&cmd, "").unwrap();
+            reg.put(&cmd, "Unrelated", "keep").unwrap();
+            assert!(preflight(&reg, dir, true).unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn only_imagein_owns_its_exact_marker_and_verb() {
+        let dir = std::path::absolute("IMAGEIN/Explorer").unwrap();
+        let key = root(".webp");
+        let hash = digest(b"fixture");
+        let exe = installed(&dir, &hash);
+        assert!(key.ends_with(r"\shell\IMAGEIN.Resize"));
+        assert_eq!(exe, dir.join(&hash).join("IMAGEIN.exe"));
+        let mut reg = Fixture::default();
+        reg.put(&key, "IMAGEIN.Owner", &format!("other/{hash}"))
+            .unwrap();
+        assert!(preflight(&reg, &dir, true).is_err());
+        assert!(preflight(&reg, &dir, false).unwrap().is_empty());
+        reg.put(
+            &key,
+            "IMAGEIN.Owner",
+            &format!("imagein-explorer-v1/{hash}"),
+        )
+        .unwrap();
+        // A partial install can be repaired. Unrelated values remain private
+        // to their owner even when they share the same key.
+        reg.put(&key, "Other", "keep").unwrap();
+        assert_eq!(
+            preflight(&reg, &dir, true).unwrap(),
+            vec![(key.clone(), hash)]
+        );
+        for (k, name, value) in fields(&key, &exe).unwrap() {
+            reg.put(&k, name, "modified").unwrap();
+            let before = reg.0.clone();
+            assert!(apply(&mut reg, &dir, Some(Path::new("unused.exe"))).is_err());
+            assert!(apply(&mut reg, &dir, None).is_err());
+            assert_eq!(reg.0, before);
+            reg.put(&k, name, &value).unwrap();
+        }
+        assert_eq!(preflight(&reg, &dir, false).unwrap().len(), 1);
+    }
+
     #[test]
     fn enable_repair_move_disable() {
         let dir = crate::test_dir("isolated explorer 测试");
@@ -269,6 +357,10 @@ mod tests {
         }
         assert_eq!(reg.0.len(), 21);
         let key = root(".jpeg");
+        assert_eq!(
+            reg.get(&key, "").unwrap().as_deref(),
+            Some("Resize with IMAGEIN…")
+        );
         assert_eq!(
             reg.get(&format!(r"{key}\command"), "").unwrap().unwrap(),
             format!("\"{}\" --quick \"%1\"", dst.display())
@@ -305,7 +397,7 @@ mod tests {
         assert!(apply(&mut reg, &path, Some(&path)).is_err());
         apply(&mut reg, &path, None).unwrap();
         assert_eq!(reg.0.len(), 1);
-        assert!(!path.join("Fits.exe").exists());
-        assert!(hash_of("fits-explorer-v1/../../").is_none());
+        assert!(!path.join("IMAGEIN.exe").exists());
+        assert!(hash_of("imagein-explorer-v1/../../").is_none());
     }
 }

@@ -143,7 +143,7 @@ impl Recipe {
             }
             .bounds(sw, sh)?;
             if ex.padding.is_none() && content != (x, y) {
-                return Err("Select a crop matching the exact size, or use padding. Fits will not stretch or enlarge the picture.".into());
+                return Err("Select a crop matching the exact size, or use padding. IMAGEIN will not stretch or enlarge the picture.".into());
             }
             plan.content = content;
             plan.padding = ex.padding;

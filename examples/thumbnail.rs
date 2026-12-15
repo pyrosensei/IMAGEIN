@@ -1,5 +1,5 @@
 //! Optional thumbnail workload. No saving or export decisions here.
-use fits::{Photo, Source};
+use imagein::{Photo, Source};
 use std::{path::Path, sync::atomic::AtomicBool, time::Instant};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();

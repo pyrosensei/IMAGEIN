@@ -90,7 +90,7 @@ impl Worker {
         let shared = self.shared.clone();
         let wake = self.wake.clone();
         let launched = thread::Builder::new()
-            .name("Fits image job".into())
+            .name("IMAGEIN image job".into())
             .stack_size(4 * 1024 * 1024)
             .spawn(move || {
                 loop {

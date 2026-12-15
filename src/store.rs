@@ -188,7 +188,7 @@ impl Staging {
         for _ in 0..128 {
             check(cancel)?;
             let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
-            let path = dir.join(format!(".fits-{}-{serial}.tmp", std::process::id()));
+            let path = dir.join(format!(".imagein-{}-{serial}.tmp", std::process::id()));
             let file = match OpenOptions::new()
                 .read(true)
                 .write(true)
@@ -841,7 +841,7 @@ mod tests {
     #[test]
     fn interrupted_staging_is_removed() {
         use std::os::windows::process::CommandExt;
-        const FLAG: &str = "FITS_STORE_TEST_CHILD";
+        const FLAG: &str = "IMAGEIN_STORE_TEST_CHILD";
         if std::env::var_os(FLAG).is_some() {
             let dir = std::env::current_dir().unwrap();
             assert_eq!(fs::read(dir.join("sentinel")).unwrap(), b"owned fixture");

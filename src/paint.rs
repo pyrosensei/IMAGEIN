@@ -1,7 +1,7 @@
 //! GDI is only the presentation step. Image scaling happens once per visible
 //! crop with the same alpha-aware Lanczos filter as the encoder. No textures.
 use crate::{App, Page, Zoom, view::*};
-use fits::{Crop, Pixels};
+use imagein::{Crop, Pixels};
 use std::{collections::BTreeMap, ptr::null_mut};
 use windows_sys::Win32::{
     Foundation::RECT,
