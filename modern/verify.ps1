@@ -77,12 +77,20 @@ if (($items.Type | Sort-Object) -join ',' -cne '.jpeg,.jpg,.png,.webp') { throw 
 foreach ($item in $items) {
     if ($item.Verb.Clsid -cne $clsid -or !$item.Verb.Id) { throw 'Invalid Explorer verb.' }
 }
-$logos = @{44=$app.VisualElements.Square44x44Logo; 150=$app.VisualElements.Square150x150Logo; 50=$package.Properties.Logo}
-foreach ($size in $logos.Keys) {
-    $bitmap = [Drawing.Bitmap]::new((Join-Path "$root/package" $logos[$size]))
+if ($app.VisualElements.Square44x44Logo -cne 'Assets\Square44x44Logo.png' -or
+    $app.VisualElements.Square150x150Logo -cne 'Assets\Square150x150Logo.png' -or
+    $package.Properties.Logo -cne 'Assets\StoreLogo.png') { throw 'Unexpected package logo reference.' }
+. "$PSScriptRoot/assets.ps1"
+$logos = Get-ImageinLogoSizes
+foreach ($entry in $logos.GetEnumerator()) {
+    $size = $entry.Value
+    $png = Join-Path "$root/package/Assets" $entry.Key
+    $other = Join-Path "$root/external/Assets" $entry.Key
+    if ((Get-FileHash -LiteralPath $png).Hash -ne (Get-FileHash -LiteralPath $other).Hash) { throw "External logo mismatch $other" }
+    $bitmap = [Drawing.Bitmap]::new($png)
     try {
         if ($bitmap.Width -ne $size -or $bitmap.Height -ne $size -or $bitmap.GetPixel(0,0).A -ne 0 -or
             $bitmap.GetPixel($size / 2,$size / 2).A -eq 0) { throw "Invalid $size px logo" }
     } finally { $bitmap.Dispose() }
 }
-Write-Host 'Checked PE identity, x64 DLL exports, unsigned binaries, package metadata, four verbs and three PNG logos.'
+Write-Host 'Checked PE identity, x64 DLL exports, unsigned binaries, package metadata, four verbs and matching external PNG logos.'

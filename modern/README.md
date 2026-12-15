@@ -14,9 +14,9 @@ Get-ChildItem -LiteralPath $stage -File -Recurse | Get-FileHash
 
 Each run creates a fresh directory below `target/modern`. The script temporarily sets `IMAGEIN_MODERN=1` for a separate release build and restores the previous shell value. It also builds the command with `cargo build --manifest-path explorer/Cargo.toml --target-dir target/explorer --release --locked --offline`.
 
-- **external** contains IMAGEIN.exe and imagein_explorer.dll side by side. Keep these together at the same external location. The command resolves its own adjacent EXE and passes a single selected file with `--portable --quick`.
-- **package** contains AppxManifest.xml and the three PNG logos. Each logo is rendered at its own dimensions from the original Rust icon geometry. Only this directory is the input for a future sparse package.
-- **verify.ps1** reads the actual PE resources, compares the EXE identity with the XML, checks x64 and unsigned status, verifies the two COM exports, four supported extensions and shared class ID, and opens the three logos to check sizes and transparency. This is a structural check. It cannot prove Windows registration, Explorer visibility or successful invocation.
+- **external** contains IMAGEIN.exe, imagein_explorer.dll and the Assets folder. Keep the entire directory together at the same external location, including Assets. The command resolves its own adjacent EXE and passes a single selected file with `--portable --quick`.
+- **package** contains AppxManifest.xml and 39 PNG files, including [taskbar target-size variants](https://learn.microsoft.com/en-us/windows/apps/design/style/iconography/app-icon-construction) of the app icon. Each logo is rendered at its own dimensions from the original Rust icon geometry. Only this directory is the input for a future sparse package.
+- **verify.ps1** reads the actual PE resources, compares the EXE identity with the XML, checks x64 and unsigned status, verifies the two COM exports, four supported extensions and shared class ID, and checks each logo for size, transparency and a matching external copy. This is a structural check. It cannot prove Windows registration, Explorer visibility or successful invocation.
 
 ## Optional unsigned package test
 
@@ -26,7 +26,7 @@ With the verified SDK path, run the following from the checkout root after creat
 .\modern\pack.ps1 -Stage $stage -MakeAppx (Get-Command MakeAppx.exe).Source
 ~~~
 
-This creates a new, unsigned MSIX beside the stage and compares the four archived files byte for byte against their SHA-256 hashes. The [Microsoft external-location packaging instructions](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps) use /nv because the executable and DLL live outside the package. These checks do not test Windows acceptance. The application uses win32App and mediumIL. The COM extension uses packagedClassicApp and an STA surrogate. The [PowerToys context menu guide](https://github.com/microsoft/PowerToys/blob/main/doc/devdocs/common/context-menus.md) explains why combining classic and modern registrations can duplicate an entry.
+This creates a new, unsigned MSIX beside the stage and compares the SHA-256 of every archived source file with its staged copy. The [Microsoft external-location packaging instructions](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps) use /nv because the executable and DLL live outside the package. These checks do not test Windows acceptance. The application uses win32App and mediumIL. The COM extension uses packagedClassicApp and an STA surrogate. The [PowerToys context menu guide](https://github.com/microsoft/PowerToys/blob/main/doc/devdocs/common/context-menus.md) explains why combining classic and modern registrations can duplicate an entry.
 
 ## Before any deployment
 

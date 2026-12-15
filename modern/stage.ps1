@@ -23,8 +23,10 @@ try {
     Copy-Item -LiteralPath target/modern/release/IMAGEIN.exe,target/explorer/release/imagein_explorer.dll -Destination $external.FullName
     Copy-Item -LiteralPath modern/AppxManifest.xml -Destination $package.FullName
     # Each ICO contains one exact-size rendering of build.rs's own check mark.
-    foreach ($size in 44,50,150) {
-        $name = if ($size -eq 50) { 'StoreLogo.png' } else { "Square$($size)x$($size)Logo.png" }
+    . "$PSScriptRoot/assets.ps1"
+    foreach ($entry in (Get-ImageinLogoSizes).GetEnumerator()) {
+        $size = $entry.Value
+        $name = $entry.Key
         $icon = [Drawing.Icon]::new((Join-Path $build.out_dir "logo-$size.ico"))
         try {
             $bitmap = $icon.ToBitmap()
@@ -32,6 +34,7 @@ try {
             finally { $bitmap.Dispose() }
         } finally { $icon.Dispose() }
     }
+    Copy-Item -LiteralPath $assets.FullName -Destination (Join-Path $external.FullName 'Assets') -Recurse
     & "$PSScriptRoot/verify.ps1" -Stage $stage.FullName
     Write-Output $stage.FullName
 } finally {
