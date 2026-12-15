@@ -66,6 +66,8 @@ if (!$identity -or $identity.NamespaceURI -cne 'urn:schemas-microsoft-com:msix.v
     $package.Identity.Version -ne (Get-Item -LiteralPath $exe).VersionInfo.FileVersion) {
     throw 'Identity, version or external-location mismatch.'
 }
+$server = $xml.SelectSingleNode("//*[local-name()='Extension' and @Category='windows.comServer']")
+if ($server.RuntimeBehavior -cne 'packagedClassicApp') { throw 'Invalid COM runtime.' }
 $class = $xml.SelectSingleNode("//*[local-name()='SurrogateServer']/*[local-name()='Class']")
 if ($class.Id -cne $clsid -or $class.Path -cne 'imagein_explorer.dll' -or $class.ThreadingModel -cne 'STA') {
     throw 'Invalid COM registration.'
