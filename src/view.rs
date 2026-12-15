@@ -42,6 +42,11 @@ pub const REMOVE: Id = 81;
 pub const RESULT: Id = 85;
 pub const SOURCE: Id = 86;
 pub const RESTART: Id = 87;
+pub const AUTO_Q: Id = 89;
+pub const RAISE: Id = 90;
+pub const THUMBNAIL: Id = 91;
+pub const TRY_WEBP: Id = 92;
+pub const CLEAR_BOUNDS: Id = 93;
 pub const RETRY: Id = 88;
 pub const PRESETS: [usize; 4] = [50, 100, 200, 500];
 pub const THEMES: [&str; 3] = ["Light", "Dark", "Dawn"];
@@ -178,6 +183,7 @@ pub enum Draw {
     Label(Rect, String, Color, i32, bool, u32),
     Tick(Rect, Color, Color),
     Image(Rect, Picture),
+    Selection(Rect, Rect, Color),
 }
 #[derive(Default)]
 pub struct Scene {
@@ -191,10 +197,10 @@ pub const CENTER: u32 = 1;
 pub const RIGHT: u32 = 2;
 pub const WRAP: u32 = 4;
 impl Scene {
-    fn panel(&mut self, r: Rect, c: Color, b: Color, radius: i32) {
+    pub(crate) fn panel(&mut self, r: Rect, c: Color, b: Color, radius: i32) {
         self.draws.push(Draw::Box(r, c, b, radius))
     }
-    fn text(
+    pub(crate) fn text(
         &mut self,
         r: Rect,
         t: impl Into<String>,
@@ -206,7 +212,7 @@ impl Scene {
         self.draws
             .push(Draw::Label(r, t.into(), color, size, bold, align))
     }
-    fn label(&mut self, r: Rect, t: impl Into<String>, c: Color) {
+    pub(crate) fn label(&mut self, r: Rect, t: impl Into<String>, c: Color) {
         self.text(r, t, c, 14, false, LEFT)
     }
     fn control(
@@ -232,7 +238,13 @@ impl Scene {
         });
         self.nodes.last_mut().unwrap()
     }
-    fn button(&mut self, id: Id, r: Rect, t: impl Into<String>, face: Face) -> &mut Node {
+    pub(crate) fn button(
+        &mut self,
+        id: Id,
+        r: Rect,
+        t: impl Into<String>,
+        face: Face,
+    ) -> &mut Node {
         self.control(id, r, t, face, true)
     }
     fn static_text(
@@ -249,7 +261,7 @@ impl Scene {
         n.bg = bg;
         n.size = size;
     }
-    fn input(&mut self, id: Id, r: Rect, name: &str, size: i32, app: &App) {
+    pub(crate) fn input(&mut self, id: Id, r: Rect, name: &str, size: i32, app: &App) {
         let p = app.palette();
         self.panel(r, p.paper, p.edge, 9);
         let h = size + 8;
@@ -266,7 +278,7 @@ impl Scene {
     pub fn node(&self, id: Id) -> Option<&Node> {
         self.nodes.iter().find(|n| n.id == id)
     }
-    fn select(&mut self, id: Id, r: Rect, t: &str, selected: bool) {
+    pub(crate) fn select(&mut self, id: Id, r: Rect, t: &str, selected: bool) {
         self.button(
             id,
             r,
@@ -281,10 +293,10 @@ impl Scene {
     pub fn build(app: &App, w: i32, h: i32) -> Self {
         let mut ui = Self::default();
         let p = app.palette();
-        if app.page != Page::Main {
+        if app.page == Page::Editor {
+            ui.editor_page(app, w, h)
+        } else if app.page != Page::Main {
             ui.sheet(app, w, h);
-        } else if app.quick && h < 436 || !app.quick && h < 611 && w >= 646 {
-            ui.short(app, w, h)
         } else if app.quick {
             ui.quick(app, w, h)
         } else {
@@ -302,331 +314,6 @@ impl Scene {
             ui.panel(rect(w - 5, ui.offset + sy, 4, vh), p.mute, p.mute, 2)
         }
         ui
-    }
-    /// A separate composition for short work areas. Keep the result and
-    /// primary action on screen before falling back to wheel or Tab scrolling.
-    fn short(&mut self, app: &App, width: i32, height: i32) {
-        let p = app.palette();
-        let quick = app.quick;
-        let s = &app.session;
-        let (x, y, w) = if quick {
-            let x = 14;
-            let w = width - 28;
-            let pic = rect(x, 8, 40, 36);
-            self.panel(pic, p.mat, p.mat, 6);
-            if s.photo.is_some() {
-                self.draws
-                    .push(Draw::Image(pic.inset(2), Picture::Thumbnail));
-            }
-            self.static_text(
-                SOURCE,
-                rect(x + 49, 5, w - 140, 21),
-                app.filename(),
-                p.ink,
-                p.paper,
-                15,
-            );
-            self.text(
-                rect(x + 49, 25, w - 136, 18),
-                app.source_info(),
-                p.mute,
-                13,
-                false,
-                LEFT,
-            );
-            self.button(MODE, rect(x + w - 81, 7, 81, 34), "Inspect", Face::Regular);
-            (x, 48, w)
-        } else {
-            self.draws
-                .push(Draw::Tick(rect(15, 10, 29, 29), p.brand, p.on));
-            self.text(rect(55, 6, 94, 35), "IMAGEIN", p.ink, 20, true, LEFT);
-            self.button(OPEN, rect(154, 8, 112, 32), "Open image…", Face::Regular);
-            self.button(
-                EXPLORER,
-                rect(width - 373, 8, 121, 32),
-                "File Explorer",
-                Face::Regular,
-            );
-            self.button(
-                APPEARANCE,
-                rect(width - 245, 8, 126, 32),
-                "Appearance",
-                Face::Regular,
-            );
-            self.button(
-                MODE,
-                rect(width - 112, 8, 100, 32),
-                "Compact",
-                Face::Regular,
-            );
-            let rw = (width * 41 / 100).clamp(308, 370);
-            let left = rect(12, 49, width - 34 - rw, (height - 61).max(333));
-            self.panel(left, p.paper, p.edge, 13);
-            if s.photo.is_some() {
-                self.proof(app, left)
-            } else {
-                self.empty(app, left)
-            }
-            let right = rect(width - rw - 12, 49, rw, (height - 61).max(333));
-            self.panel(right, p.paper, p.edge, 13);
-            (right.x + 12, right.y + 8, rw - 24)
-        };
-        self.static_text(
-            MAX_LABEL,
-            rect(x, y, 125, 19),
-            "Maximum size",
-            p.ink,
-            p.paper,
-            14,
-        );
-        self.text(
-            rect(x + 110, y, w - 110, 19),
-            app.limit_bytes()
-                .map_or("KB or MB".into(), |n| format!("Under {} bytes", number(n))),
-            p.mute,
-            13,
-            false,
-            RIGHT,
-        );
-        let field = if quick { w * 45 / 100 } else { w };
-        self.input(
-            MAX,
-            rect(x, y + 22, field - 62, 37),
-            "Maximum size",
-            18,
-            app,
-        );
-        self.button(
-            UNIT,
-            rect(x + field - 57, y + 22, 57, 37),
-            app.unit_name(),
-            Face::Dropdown,
-        )
-        .name = format!("Unit, {}", app.unit_name());
-        let (px, py, pw, ph) = if quick {
-            (x + field + 8, y + 22, w - field - 8, 37)
-        } else {
-            (x, y + 65, w, 31)
-        };
-        for (i, value) in PRESETS.iter().enumerate() {
-            let left = (pw + 4) * i as i32 / 4;
-            let right = (pw + 4) * (i + 1) as i32 / 4 - 4;
-            self.select(
-                PRESET + i as Id,
-                rect(px + left, py, right - left, ph),
-                &value.to_string(),
-                app.limit_bytes() == Some(value * 1000),
-            )
-        }
-        let y = py + ph + 4;
-        let half = (w - 90) / 2;
-        self.text(
-            rect(x, y, half, 18),
-            "Export format",
-            p.mute,
-            13,
-            false,
-            LEFT,
-        );
-        self.text(
-            rect(x + half + 6, y, half, 18),
-            "Quality",
-            p.mute,
-            13,
-            false,
-            LEFT,
-        );
-        let fmt = app.format.map_or("Auto", Format::name);
-        self.button(FORMAT, rect(x, y + 20, half, 33), fmt, Face::Dropdown)
-            .name = format!("Export format, {fmt}");
-        let qw = if app.quality == 3 { half - 50 } else { half };
-        let quality = app.quality_label();
-        self.control(
-            QUALITY,
-            rect(x + half + 6, y + 20, qw, 33),
-            quality,
-            Face::Dropdown,
-            app.format != Some(Format::Png),
-        )
-        .name = format!("Quality, {quality}");
-        if app.quality == 3 {
-            self.input(
-                CUSTOM,
-                rect(x + half + qw + 9, y + 20, 47, 33),
-                "Custom quality",
-                14,
-                app,
-            );
-        }
-        self.button(
-            DETAILS,
-            rect(x + w - 76, y + 20, 76, 33),
-            if app.has_options() {
-                "Details •"
-            } else {
-                "Details"
-            },
-            Face::Regular,
-        );
-        let mut y = y + 60;
-        if app.needs_white() {
-            self.button(
-                WHITE,
-                rect(x, y, w, 32),
-                "Use a white JPEG background",
-                Face::Toggle(app.white),
-            );
-            y += 38;
-        }
-        let h = if quick { 72 } else { 100 };
-        self.panel(rect(x, y, w, h), p.tint, p.tint, 10);
-        let mut original = false;
-        if let (Some(proof), Some(src)) = (&s.proof, &s.photo) {
-            original = proof.original;
-            let title = if s.stage == Stage::Saved {
-                "Verified"
-            } else if original {
-                "Already fits"
-            } else {
-                "Under limit"
-            };
-            self.text(rect(x + 10, y + 4, 101, 23), title, p.good, 14, true, LEFT);
-            self.static_text(
-                RESULT,
-                rect(x + 111, y + 4, w - 118, 24),
-                format!("{} bytes", number(proof.size)),
-                p.ink,
-                p.tint,
-                16,
-            );
-            let (ow, oh) = proof.pixels.dims();
-            let smaller = (ow, oh) != src.pixels.dims();
-            let line = if smaller {
-                format!(
-                    "Smaller   {} × {} → {ow} × {oh} px",
-                    src.pixels.width, src.pixels.height
-                )
-            } else {
-                format!("{ow} × {oh} px   ·   Original dimensions")
-            };
-            self.text(
-                rect(x + 10, y + 27, w - 20, 21),
-                line,
-                if smaller { p.warn } else { p.ink },
-                13,
-                true,
-                LEFT,
-            );
-            let tag = if let Some(saved) = &s.saved {
-                saved
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned()
-            } else if original {
-                "No write. Original metadata may remain.".into()
-            } else {
-                format!(
-                    "{}   ·   {}   ·   No crop",
-                    proof.format.name(),
-                    proof.setting()
-                )
-            };
-            self.text(
-                rect(x + 10, y + 48, w - 20, 21),
-                tag,
-                p.mute,
-                13,
-                false,
-                LEFT,
-            );
-            if !quick {
-                self.text(
-                    rect(x + 10, y + 71, w - 20, 21),
-                    "Check fine print and the form’s rules.",
-                    p.mute,
-                    13,
-                    false,
-                    LEFT,
-                )
-            }
-        } else {
-            let msg = if let Some(e) = &s.error {
-                e.as_str()
-            } else if s.stage == Stage::Empty {
-                "Choose one still image."
-            } else if s.queued() {
-                "Verifying before saving… Esc cancels."
-            } else {
-                "Checking the actual bytes…"
-            };
-            self.static_text(
-                RESULT,
-                rect(x + 10, y + 6, w - 20, h - 12),
-                msg,
-                if s.error.is_some() { p.bad } else { p.ink },
-                p.tint,
-                14,
-            );
-        }
-        y += h + 7;
-        if let Some(msg) = app
-            .notice
-            .as_ref()
-            .or(s.error.as_ref().filter(|_| s.proof.is_some()))
-        {
-            self.text(
-                rect(x, y, w, 39),
-                msg,
-                if app.notice_ok { p.good } else { p.bad },
-                13,
-                false,
-                WRAP,
-            );
-            y += 41;
-        }
-        let y = y.max(height - if quick { 48 } else { 60 });
-        if s.stage == Stage::Saved {
-            let left = (w - 72) * 44 / 100;
-            self.button(COPY, rect(x, y, left, 36), "Copy path", Face::Regular);
-            self.button(
-                SHOW,
-                rect(x + left + 5, y, w - left - 74, 36),
-                "Show in folder",
-                Face::Regular,
-            );
-            self.button(DONE, rect(x + w - 64, y, 64, 36), "Done", Face::Primary);
-        } else {
-            let right = (w * 55 / 100).max(155);
-            self.control(
-                SAVE,
-                rect(x + w - right, y, right, 36),
-                if original {
-                    "Use original"
-                } else {
-                    "Save beside original"
-                },
-                Face::Primary,
-                s.stage == Stage::Ready,
-            )
-            .size = 13;
-            let b = rect(x, y, w - right - 6, 36);
-            if original {
-                self.button(RESTART, b, "Fresh copy", Face::Regular);
-            } else if s.photo.is_none() && quick {
-                self.button(RETRY, b, "Open…", Face::Regular);
-            } else {
-                self.control(
-                    ELSEWHERE,
-                    b,
-                    "Save elsewhere…",
-                    Face::Regular,
-                    s.stage == Stage::Ready,
-                )
-                .size = 13;
-            }
-        }
-        self.total = y + if quick { 44 } else { 56 };
     }
     fn quick(&mut self, app: &App, w: i32, h: i32) {
         let p = app.palette();
@@ -715,7 +402,7 @@ impl Scene {
             (w * 34 / 100).clamp(335, 398)
         };
         let left_w = if compact { w - 32 } else { w - rw - 46 };
-        let side_y = if compact { 400 } else { 60 };
+        let side_y = if compact { 438 } else { 60 };
         let right = rect(w - pad - rw, side_y, rw, (h - side_y - pad).max(506));
         let before = self.draws.len();
         let area = rect(right.x + 17, right.y + 16, rw - 34, 0);
@@ -744,7 +431,7 @@ impl Scene {
         if compact {
             self.button(
                 EXPLORER,
-                rect(left.x + 10, side_y - 55, 135, 32),
+                rect(left.x + 10, side_y - 48, 135, 32),
                 "File Explorer",
                 Face::Regular,
             );
@@ -804,11 +491,13 @@ impl Scene {
         self.label(rect(x + 2, r.y + 38, w - 4, 20), app.source_info(), p.mute);
         let mat = rect(x, r.y + 68, w, r.h - 132);
         self.panel(mat, p.mat, p.mat, 10);
-        let show_two = app.compare && app.zoom != Zoom::Source;
+        let show_two = app.compare && app.zoom != Zoom::Source && !app.session.awaiting_edit();
         let half = if show_two { mat.w / 2 } else { mat.w };
         let image = rect(mat.x + 8, mat.y + 33, half - 16, mat.h - 42);
         if show_two {
-            let source_label = if copy.is_some_and(|c| src.pixels.dims() != c.pixels.dims()) {
+            let source_label = if app.geometry == Default::default()
+                && copy.is_some_and(|c| src.pixels.dims() != c.pixels.dims())
+            {
                 "Original · matched"
             } else {
                 "Original"
@@ -963,9 +652,15 @@ impl Scene {
         );
         self.text(
             rect(x + 136, y, w - 136, 21),
-            max.map_or("Enter KB or MB".into(), |n| {
-                format!("Under {} bytes", number(n))
-            }),
+            max.map_or(
+                if app.fields[&MAX].trim().is_empty() {
+                    "Optional"
+                } else {
+                    "Check the limit"
+                }
+                .into(),
+                |n| format!("Under {} bytes", number(n)),
+            ),
             p.mute,
             13,
             false,
@@ -998,17 +693,18 @@ impl Scene {
             let n = self.button(
                 PRESET + i as Id,
                 rect(px + left, py, right - left, ph),
-                value.to_string(),
+                format!("{value} KB"),
                 if selected {
                     Face::Selected
                 } else {
                     Face::Regular
                 },
             );
+            n.size = if quick { 12 } else { 14 };
             n.name = format!("{value} KB{}", if selected { ", selected" } else { "" });
         }
         let y = py + ph + 13;
-        let detail_w = if quick { 97 } else { 0 };
+        let detail_w = 0;
         let half = (w - detail_w - 10) / 2;
         let second = x + half + 10;
         self.label(rect(x, y, half, 21), "Export format", p.mute);
@@ -1045,29 +741,60 @@ impl Scene {
             );
         }
         let mut end = y + 76;
-        if quick {
+        self.button(
+            crate::editor::OPEN,
+            rect(x, end, half, 34),
+            if app.geometry == Default::default() {
+                "Crop & exact size"
+            } else {
+                "Edit crop / size •"
+            },
+            Face::Regular,
+        )
+        .enabled = app.session.photo.is_some();
+        self.button(
+            DETAILS,
+            rect(second, end, half, 34),
+            if app.has_options() {
+                "Fit & options •"
+            } else {
+                "Fit & options"
+            },
+            Face::Regular,
+        );
+        end += 42;
+        if app.format == Some(Format::Png)
+            && app.geometry.exact.is_none()
+            && !app.keep
+            && max.is_some()
+        {
             self.button(
-                DETAILS,
-                rect(x + w - 88, y + 26, 88, 39),
-                if app.has_options() {
-                    "Details •"
-                } else {
-                    "Details"
-                },
-                Face::Regular,
-            );
-        } else {
-            self.button(
-                DETAILS,
+                SHRINK,
                 rect(x, end, w, 34),
-                if app.has_options() {
-                    "Details   ·   Custom constraints"
+                "Allow smaller PNG dimensions",
+                Face::Toggle(app.shrink),
+            );
+            end += 41;
+        }
+        if !app.fields[&WIDTH].is_empty() || !app.fields[&HEIGHT].is_empty() {
+            let bound = |i| {
+                if app.fields[&i].is_empty() {
+                    "–"
                 } else {
-                    "Details   ·   Pixels and options"
-                },
+                    &app.fields[&i]
+                }
+            };
+            self.button(
+                CLEAR_BOUNDS,
+                rect(x, end, w, 32),
+                format!(
+                    "Fit within {} × {} px   ·   Clear",
+                    bound(WIDTH),
+                    bound(HEIGHT)
+                ),
                 Face::Flat,
             );
-            end += 42;
+            end += 36;
         }
         if app.needs_white() {
             self.button(
@@ -1078,7 +805,7 @@ impl Scene {
             );
             end += 45;
         }
-        if app.has_options() && request.is_some() && quick {
+        if (app.keep || app.fresh) && request.is_some() {
             self.label(rect(x, end, w, 21), app.option_summary(), p.mute);
             end += 24;
         }
@@ -1089,7 +816,15 @@ impl Scene {
         let s = &app.session;
         let (x, y, w) = (a.x, a.y, a.w);
         let result = matches!(s.stage, Stage::Ready | Stage::Saved | Stage::Saving);
-        let height = if quick { 110 } else { 141 };
+        let extra = s.proof.as_ref().map_or(0, |proof| {
+            let c = proof.changes;
+            if c.reduced_depth || c.profile_removed || proof.exceeds_input_limit() || c.flattened {
+                36
+            } else {
+                0
+            }
+        });
+        let height = if result { 136 + extra } else { 113 };
         self.panel(
             rect(x, y, w, height),
             if result { p.tint } else { p.bg },
@@ -1107,7 +842,9 @@ impl Scene {
                 Stage::Saving => "Verifying…",
                 Stage::Saved if original => "Original ready",
                 Stage::Saved => "Saved and verified",
+                _ if original && copy.request.uncapped => "Original ready",
                 _ if original => "Already fits",
+                _ if copy.request.uncapped => "Copy ready",
                 _ => "Under the limit",
             };
             self.draws
@@ -1147,32 +884,50 @@ impl Scene {
                 if quick { 20 } else { 23 },
             );
             let dim = if smaller {
-                format!("Smaller   {sw} × {sh} → {ow} × {oh} px")
+                format!("{sw} × {sh} → {ow} × {oh} px")
             } else {
                 format!("{ow} × {oh} px   ·   Original dimensions")
             };
-            let mut note = if original {
-                "No write. Original metadata may remain.".to_owned()
-            } else if smaller {
-                "No crop. Check fine print at 100%.".into()
-            } else if src.pixels.alpha && copy.format == Format::Jpg {
-                "Transparent areas will be white.".into()
-            } else if copy.size > src.size {
-                "This format makes a larger file.".into()
-            } else if src.pixels.alpha {
-                "Transparent background retained.".into()
-            } else if copy.format == Format::WebP {
-                "Check that your form accepts WebP.".into()
-            } else {
-                "Check the form’s format and pixel rules.".into()
-            };
-            if let Some(saved) = &s.saved {
-                note = saved
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned();
+            let c = copy.changes;
+            let mut notes = Vec::new();
+            if original {
+                notes.push("No write. Original metadata stays.")
             }
+            if c.selected_crop {
+                notes.push("Cropped.")
+            }
+            if c.padded {
+                notes.push("Padded.")
+            }
+            if c.resized {
+                notes.push("Resized.")
+            }
+            if c.flattened {
+                notes.push("White background.")
+            }
+            if c.reduced_depth {
+                notes.push("8-bit color.")
+            }
+            if c.profile_removed {
+                notes.push("Color profile removed.")
+            }
+            if copy.exceeds_input_limit() {
+                notes.push("Over 64 MiB. Cannot reopen.")
+            }
+            if matches!(copy.encoding, imagein::Encoding::Palette(_)) {
+                notes.push("Fewer colors. Check small text.")
+            }
+            if app.quality != 0 && c.resized {
+                notes.push("High Q can mean fewer pixels.")
+            }
+            if notes.is_empty() {
+                notes.push(if copy.size > src.size {
+                    "Larger than original."
+                } else {
+                    "Original stays unchanged."
+                })
+            }
+            let note = notes.join(" ");
             self.text(
                 rect(b.x, b.y + 59, b.w, 21),
                 dim,
@@ -1181,19 +936,50 @@ impl Scene {
                 smaller,
                 LEFT,
             );
-            if !quick {
-                self.text(rect(b.x, b.y + 85, b.w, 40), note, p.mute, 13, false, WRAP)
-            } else {
-                self.text(rect(b.x, b.y + 79, b.w, 20), note, p.mute, 13, false, LEFT)
-            }
+            self.text(
+                rect(b.x, b.y + 82, b.w, 39 + extra),
+                note,
+                p.mute,
+                13,
+                false,
+                WRAP,
+            )
         } else {
             let (title, body, bad) = match s.stage {
                 Stage::Empty => (
                     "Ready for a picture",
-                    "IMAGEIN works locally. Your original stays untouched.",
+                    "Your original stays untouched. Manage Start with Windows from the IMAGEIN tray menu.",
                     false,
                 ),
+                _ if s
+                    .error
+                    .as_deref()
+                    .is_some_and(|e| e.starts_with("PNG needs")) =>
+                {
+                    (
+                        "PNG needs more room",
+                        "No PNG fit at these dimensions. Allow smaller PNG dimensions, raise the limit or try WebP.",
+                        true,
+                    )
+                }
+                _ if s
+                    .error
+                    .as_deref()
+                    .is_some_and(|e| e.starts_with("Too small"))
+                    && app.thumbnail_size().is_some() =>
+                {
+                    (
+                        "No clear copy found",
+                        "Try a smaller thumbnail or raise the limit. The usual search stops at a 256 px long edge.",
+                        true,
+                    )
+                }
                 _ if s.error.is_some() => ("Check the request", s.error.as_deref().unwrap(), true),
+                _ if s.awaiting_edit() => (
+                    "Choose an edit",
+                    "Enter a limit, choose a format or change the dimensions. Blank means no file-size target.",
+                    false,
+                ),
                 _ if s.queued() => (
                     "Preparing to save…",
                     "The latest request will be verified first. Esc cancels.",
@@ -1206,7 +992,7 @@ impl Scene {
                 ),
                 _ => (
                     "Preparing a copy…",
-                    "Checking actual bytes. Enter saves when ready.",
+                    "Checking actual bytes before saving.",
                     false,
                 ),
             };
@@ -1228,6 +1014,38 @@ impl Scene {
             );
         }
         let mut end = y + height + 14;
+        if s.stage != Stage::Saved {
+            let mut buttons = vec![];
+            if app.quality != 0 && app.format != Some(Format::Png) {
+                buttons.push((AUTO_Q, "Try Auto quality".to_owned()));
+            }
+            if let Some(error) = s.error.as_deref()
+                && (error.starts_with("PNG needs") || error.starts_with("Too small"))
+            {
+                if error.starts_with("Too small")
+                    && let Some(n) = app.thumbnail_size()
+                {
+                    buttons.push((THUMBNAIL, format!("Thumbnail · {n} px")))
+                }
+                if app.format == Some(Format::Png) {
+                    buttons.push((TRY_WEBP, "Try WebP".into()));
+                }
+                buttons.push((RAISE, "Raise limit".into()));
+            }
+            for row in buttons.chunks(2) {
+                let bw = if row.len() == 1 { w } else { (w - 8) / 2 };
+                for (i, (id, label)) in row.iter().enumerate() {
+                    self.button(
+                        *id,
+                        rect(x + i as i32 * (bw + 8), end - 6, bw, 33),
+                        label,
+                        Face::Regular,
+                    )
+                    .size = 13;
+                }
+                end += 40;
+            }
+        }
         if s.error.is_some() && s.proof.is_some() || app.notice.is_some() {
             let msg = app.notice.as_deref().or(s.error.as_deref()).unwrap();
             self.text(
@@ -1345,7 +1163,7 @@ impl Scene {
                 );
                 self.label(
                     rect(x, 150, w, 22),
-                    "Blank means no bound. No crop or upscaling.",
+                    "Fit within these bounds. Leave blank to skip.",
                     p.mute,
                 );
                 self.button(
@@ -1360,22 +1178,15 @@ impl Scene {
                     "Make a fresh copy even if it fits",
                     Face::Toggle(app.fresh),
                 );
-                self.button(
-                    SHRINK,
+                self.label(
                     rect(x, 280, w, 39),
-                    "Allow resizing for PNG export",
-                    Face::Toggle(app.shrink),
+                    "For exact dimensions, use Crop & exact size.",
+                    p.mute,
                 );
-                let msg = app
-                    .session
-                    .request
-                    .as_ref()
-                    .err()
-                    .or(app.session.error.as_ref())
-                    .map_or(
-                        "Quality is an encoder setting. A higher number can mean fewer pixels.",
-                        String::as_str,
-                    );
+                let msg = app.session.error.as_ref().map_or(
+                    "Quality is an encoder setting. A higher number can mean fewer pixels.",
+                    String::as_str,
+                );
                 self.text(
                     rect(x, 330, w, 42),
                     msg,
@@ -1432,22 +1243,22 @@ impl Scene {
                 self.label(rect(x, 337, w, 26), "Applies to this window only.", p.mute);
             }
             Page::Explorer => {
-                self.text(rect(x,78,w,60),"Add “Resize with IMAGEIN…” for JPG, PNG and WebP. On Windows 11, use Show more options.",p.ink,15,false,WRAP);
+                self.text(rect(x,78,w,60),"Classic menu for JPG, PNG and WebP. Windows 11 shows this under Show more options. The first menu needs a separate package.",p.ink,15,false,WRAP);
                 self.text(rect(x,146,w,97),"For this user only. IMAGEIN copies this build to Local App Data and adds a right-click command. Your default viewer stays the same. Add again to repair or update.",p.mute,14,false,WRAP);
                 self.button(
                     ADD,
                     rect(x, 251, w, 42),
-                    "Add to File Explorer",
+                    "Add classic command",
                     Face::Primary,
                 );
                 self.button(
                     REMOVE,
                     rect(x, 302, w, 42),
-                    "Remove from File Explorer",
+                    "Remove classic command",
                     Face::Regular,
                 );
             }
-            Page::Main => {}
+            Page::Main | Page::Editor => {}
         }
         self.button(
             BACK,

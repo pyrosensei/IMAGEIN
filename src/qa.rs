@@ -83,6 +83,9 @@ fn edit(app: &mut App, text: &str) {
     app.edit_changed(MAX)
 }
 fn setup(a: &mut App, name: &str) {
+    if matches!(name, "details" | "phone" | "ready" | "alpha" | "dawn") {
+        edit(a, "200 KB");
+    }
     match name {
         "quick" | "saved" | "inspect" | "compare" | "screen" | "scale" | "small"
         | "quick-small" | "bounds" | "focus" | "rapid" => edit(a, "137 KB"),
@@ -180,7 +183,7 @@ fn check(app: &App, name: &str) {
         _ => assert_eq!(s.stage, Stage::Ready, "{:?}", s.error),
     }
     if let Some(p) = &s.proof {
-        assert!(p.size < p.request.ceiling);
+        assert!(p.request.byte_target().is_none_or(|limit| p.size < limit));
         assert!(s.photo.as_ref().unwrap().unchanged());
         if matches!(name, "original" | "alpha") {
             assert!(p.original)

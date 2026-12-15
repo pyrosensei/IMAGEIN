@@ -164,7 +164,7 @@ impl App {
     }
     pub(crate) fn resize_mode(&self) {
         let m = unsafe { MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST) };
-        let r = desired(self.quick, m, None);
+        let r = desired(self.quick && self.page != Page::Editor, m, None);
         unsafe {
             ShowWindow(self.hwnd, SW_RESTORE);
             SetWindowPos(
@@ -272,7 +272,11 @@ impl App {
         );
         let mut next = Scene::build(self, w, h);
         // Grow a compact window for extra rows when the work area permits.
-        if self.quick && next.total > h + 2 && !unsafe { IsZoomed(self.hwnd) != 0 } {
+        if self.quick
+            && self.page != Page::Editor
+            && next.total > h + 2
+            && !unsafe { IsZoomed(self.hwnd) != 0 }
+        {
             let m = unsafe { MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST) };
             let r = desired(true, m, Some(next.total));
             let mut outer = RECT::default();
@@ -344,6 +348,7 @@ impl App {
             }
         }
         self.scene = next;
+        paint::request_display(self);
         self.invalidate();
     }
     fn scroll_by(&mut self, amount: i32) {
@@ -384,6 +389,15 @@ impl App {
             self.focus(id, true);
             return true;
         }
+        if self.page == Page::Editor
+            && matches!(key, VK_UP | VK_DOWN)
+            && self.editor_nudge(
+                id,
+                (if key == VK_UP { 1 } else { -1 }) * if shift { 10 } else { 1 },
+            )
+        {
+            return true;
+        }
         if self.page != Page::Main {
             return ctrl && matches!(key, VK_O | VK_S | VK_Q);
         }
@@ -422,6 +436,7 @@ impl App {
         };
         self.center.0 = (self.center.0 + dx as f64 / dims.0 as f64).clamp(0., 1.);
         self.center.1 = (self.center.1 + dy as f64 / dims.1 as f64).clamp(0., 1.);
+        paint::request_display(self);
         self.invalidate()
     }
     fn mouse_down(&mut self, x: i32, y: i32) {
@@ -524,6 +539,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 return 0;
             }
             WM_DPICHANGED => {
+                update(App::editor_up);
                 let r = from_win(*(l as *const RECT));
                 SetWindowPos(
                     hwnd,
@@ -541,8 +557,11 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 return 0;
             }
             WM_SIZE => {
+                update(App::editor_up);
                 if w != SIZE_MINIMIZED as usize {
                     update(App::layout);
+                } else {
+                    update(|a| a.session.request_display(None, None));
                 }
                 return 0;
             }
@@ -609,21 +628,37 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 return 0;
             }
             WM_LBUTTONDOWN => {
-                update(|a| a.mouse_down(x, y));
+                update(|a| {
+                    if a.page == Page::Editor {
+                        if a.editor_down(x, y) {
+                            SetCapture(hwnd);
+                        }
+                    } else {
+                        a.mouse_down(x, y)
+                    }
+                });
                 return 0;
             }
             WM_LBUTTONUP => {
-                update(|a| a.drag = None);
+                update(|a| {
+                    a.drag = None;
+                    a.editor_up();
+                });
                 ReleaseCapture();
                 return 0;
             }
             WM_CAPTURECHANGED => {
-                update(|a| a.drag = None);
+                update(|a| {
+                    a.drag = None;
+                    a.editor_up();
+                });
                 return 0;
             }
             WM_MOUSEMOVE => {
                 update(|a| {
-                    if let Some((px, py)) = a.drag {
+                    if a.page == Page::Editor {
+                        a.editor_move(x, y);
+                    } else if let Some((px, py)) = a.drag {
                         a.drag = Some((x, y));
                         a.pan(px - x, py - y)
                     }
@@ -661,7 +696,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         DefWindowProcW(hwnd, msg, w, l)
     }
 }
-pub fn run(quick: bool, path: Option<Result<PathBuf, String>>) {
+pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool) {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let initialized = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0;
@@ -721,6 +756,9 @@ pub fn run(quick: bool, path: Option<Result<PathBuf, String>>) {
             null_mut(),
             RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN,
         );
+        if picker {
+            PostMessageW(hwnd, WM_COMMAND, OPEN as usize, 0);
+        }
         timing::mark("controls");
         let mut stage = Stage::Empty;
         #[cfg(feature = "qa")]
@@ -728,7 +766,10 @@ pub fn run(quick: bool, path: Option<Result<PathBuf, String>>) {
         let mut event = MSG::default();
         while GetMessageW(&mut event, null_mut(), 0, 0) > 0 {
             if event.message == WM_KEYDOWN {
-                if event.wParam == VK_RETURN as usize && event.lParam & (1 << 30) != 0 {
+                if (event.wParam == VK_RETURN as usize
+                    || event.wParam == VK_S as usize && GetKeyState(VK_CONTROL as i32) < 0)
+                    && event.lParam & (1 << 30) != 0
+                {
                     continue;
                 }
                 let ctrl = GetKeyState(VK_CONTROL as i32) < 0;

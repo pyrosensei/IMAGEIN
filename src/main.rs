@@ -1,11 +1,13 @@
 #![windows_subsystem = "windows"]
-//! IMAGEIN for Windows. No persistent settings, background service or network.
+//! IMAGEIN for Windows. The editor is disposable. The optional tray owns no image data.
 mod dialogs;
+mod editor;
 mod native;
 mod paint;
 #[cfg(feature = "qa")]
 mod qa;
 mod timing;
+mod tray;
 mod view;
 
 use imagein::{
@@ -32,6 +34,7 @@ enum Page {
     Appearance,
     Details,
     Explorer,
+    Editor,
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Zoom {
@@ -49,6 +52,8 @@ struct App {
     painter: RefCell<Painter>,
     quick: bool,
     page: Page,
+    editor: editor::Editor,
+    geometry: imagein::Geometry,
     return_focus: Id,
     theme: usize,
     accent: usize,
@@ -74,12 +79,12 @@ impl App {
         let target = hwnd as usize;
         Self {
             hwnd,
-            session: Session::new(move || unsafe {
+            session: Session::waiting(move || unsafe {
                 PostMessageW(target as HWND, READY, 0, 0);
             }),
             controls: BTreeMap::new(),
             fields: BTreeMap::from([
-                (MAX, "200".into()),
+                (MAX, String::new()),
                 (CUSTOM, "85".into()),
                 (WIDTH, String::new()),
                 (HEIGHT, String::new()),
@@ -88,6 +93,8 @@ impl App {
             painter: RefCell::new(Painter::default()),
             quick,
             page: Page::Main,
+            editor: Default::default(),
+            geometry: Default::default(),
             return_focus: MAX,
             theme: 0,
             accent: 0,
@@ -148,12 +155,31 @@ impl App {
     }
     fn needs_white(&self) -> bool {
         self.format == Some(Format::Jpg)
-            && self.session.photo.as_ref().is_some_and(|p| p.pixels.alpha)
+            && (self.white
+                || self
+                    .session
+                    .error
+                    .as_deref()
+                    .is_some_and(|e| e.starts_with("JPEG needs")))
+    }
+    fn thumbnail_size(&self) -> Option<u32> {
+        let r = self.request().ok()?;
+        if r.keep || self.geometry.exact.is_some() || r.uncapped {
+            return None;
+        }
+        let src = self.session.photo.as_ref()?;
+        let (w, h) = self
+            .geometry
+            .crop
+            .map_or(src.pixels.dims(), |c| (c.width, c.height));
+        let (w, h) = r.bounds(w, h).ok()?;
+        [200, 96, 64, 32]
+            .into_iter()
+            .find(|&v| v < w.max(h) && (self.format != Some(Format::Png) || v <= 64))
     }
     fn has_options(&self) -> bool {
         self.keep
             || self.fresh
-            || self.shrink
             || !self.fields[&WIDTH].is_empty()
             || !self.fields[&HEIGHT].is_empty()
     }
@@ -165,19 +191,18 @@ impl App {
         if self.fresh {
             items.push("Fresh copy")
         }
-        if self.shrink {
-            items.push("PNG resizing")
-        }
-        if !self.fields[&WIDTH].is_empty() || !self.fields[&HEIGHT].is_empty() {
-            items.push("Pixel bounds")
-        }
         items.join("   ·   ")
     }
     fn limit_bytes(&self) -> Option<usize> {
         parse_limit(&self.fields[&MAX], self.unit).ok()
     }
     fn request(&self) -> Result<Request, String> {
-        let ceiling = parse_limit(&self.fields[&MAX], self.unit)?;
+        let uncapped = self.fields[&MAX].trim().is_empty();
+        let ceiling = if uncapped {
+            0
+        } else {
+            parse_limit(&self.fields[&MAX], self.unit)?
+        };
         let numeric = |id: Id| -> Result<Option<u32>, String> {
             let text = self.fields[&id].trim();
             if text.is_empty() {
@@ -209,6 +234,7 @@ impl App {
             }
         };
         let r = Request {
+            uncapped,
             ceiling,
             quality,
             format: self.format,
@@ -233,16 +259,37 @@ impl App {
         self.center = (0.5, 0.5);
         self.zoom = Zoom::Fit;
         self.painter.get_mut().clear();
+        self.shrink = false;
+        self.geometry = Default::default();
+        self.drag = None;
         self.session.open(path);
-        self.session.edit(self.request());
+        self.update_recipe();
         self.layout();
         self.focus(MAX, true);
     }
+    fn update_recipe(&mut self) {
+        let request = self.request();
+        if matches!(request, Ok(r) if r.uncapped && r.max_width.is_none() && r.max_height.is_none() && r.format.is_none() && r.quality.is_none() && !r.fresh && self.geometry == imagein::Geometry::default())
+        {
+            self.session.wait_for_edit();
+        } else {
+            self.session
+                .edit_recipe(request.map(|request| imagein::Recipe {
+                    request,
+                    geometry: self.geometry,
+                    lossless: false,
+                }));
+        }
+    }
     fn edited(&mut self, delayed: bool) {
+        self.white = false;
+        self.apply_edit(delayed)
+    }
+    fn apply_edit(&mut self, delayed: bool) {
         timing::mark("edit");
         self.notice = None;
         self.painter.get_mut().clear_result();
-        self.session.edit(self.request());
+        self.update_recipe();
         self.debounce(delayed);
         if !delayed {
             self.session.begin()
@@ -255,6 +302,10 @@ impl App {
         }
         let text = self.get_text(id);
         self.fields.insert(id, text);
+        if self.page == Page::Editor {
+            self.layout();
+            return;
+        }
         if id == MAX && self.limit_bytes().is_some() {
             let t = self.fields[&MAX].trim().to_ascii_lowercase();
             if t.ends_with("mb") || t.ends_with("kb") {
@@ -273,6 +324,10 @@ impl App {
         if !self.session.poll() {
             return;
         }
+        if self.session.detail_reply() {
+            self.layout();
+            return;
+        }
         self.layout();
         if self.page != Page::Main {
             return;
@@ -287,13 +342,21 @@ impl App {
         if page != Page::Main {
             self.return_focus = self.focus_id()
         }
+        let resize = self.quick && (page == Page::Editor || self.page == Page::Editor);
+        if page == Page::Editor {
+            self.painter.get_mut().clear();
+        }
         self.page = page;
+        if resize {
+            self.resize_mode();
+        }
         self.scroll = 0;
         self.drag = None;
         self.session.cancel_intent();
         self.layout();
         self.focus(
             match page {
+                Page::Editor => editor::X,
                 Page::Details => WIDTH,
                 Page::Appearance => THEME + self.theme as Id,
                 Page::Explorer => BACK,
@@ -306,12 +369,19 @@ impl App {
         if self.page != Page::Main {
             return;
         }
+        if self.session.stage != Stage::Ready {
+            return;
+        }
         timing::mark("save");
         self.notice = None;
         self.session.save(path);
         self.layout();
     }
     fn enter(&mut self) {
+        if self.page == Page::Editor {
+            self.editor_command(self.focus_id());
+            return;
+        }
         if self.page != Page::Main {
             let id = self.focus_id();
             if self
@@ -342,7 +412,13 @@ impl App {
             self.command(OPEN);
             return;
         }
-        self.save(None)
+        if self.session.stage == Stage::Ready {
+            self.focus(SAVE, false)
+        } else {
+            self.debounce(false);
+            self.session.begin();
+            self.layout();
+        }
     }
     fn choose(&mut self, id: Id, idx: usize) {
         match id {
@@ -354,6 +430,7 @@ impl App {
                 }
             }
             FORMAT => {
+                self.shrink = false;
                 self.format = [
                     None,
                     Some(Format::Jpg),
@@ -383,6 +460,10 @@ impl App {
             return;
         }
         if self.scene.node(id).is_some_and(|n| !n.enabled) {
+            return;
+        }
+        if self.page == Page::Editor {
+            self.editor_command(id);
             return;
         }
         let mut edit = false;
@@ -419,9 +500,30 @@ impl App {
                 self.shrink = !self.shrink;
                 edit = true
             }
+            editor::OPEN => self.open_editor(),
             WHITE => {
                 self.white = !self.white;
-                edit = true
+                self.apply_edit(false)
+            }
+            AUTO_Q => self.choose(QUALITY, 0),
+            TRY_WEBP => self.choose(FORMAT, 3),
+            RAISE => self.focus(MAX, true),
+            THUMBNAIL => {
+                if let Some(n) = self.thumbnail_size() {
+                    for id in [WIDTH, HEIGHT] {
+                        let v = self.fields[&id].trim().parse::<u32>().unwrap_or(n).min(n);
+                        self.set_text(id, &v.to_string());
+                    }
+                    if self.format == Some(Format::Png) {
+                        self.shrink = true;
+                    }
+                    edit = true;
+                }
+            }
+            CLEAR_BOUNDS => {
+                self.set_text(WIDTH, "");
+                self.set_text(HEIGHT, "");
+                edit = true;
             }
             RESTART => {
                 self.fresh = true;
@@ -542,6 +644,20 @@ fn main() {
         args.remove(0);
         timing::start()
     }
+    let mode = args.first().and_then(|s| s.to_str()).unwrap_or("");
+    if matches!(mode, "--tray" | "--tray-first" | "--tray-preview") {
+        tray::run(
+            mode == "--tray-first",
+            mode == "--tray-preview" || cfg!(feature = "qa"),
+        );
+        return;
+    }
+    let picker = mode == "--pick";
+    if matches!(mode, "--portable" | "--editor" | "--pick") {
+        args.remove(0);
+    } else if !cfg!(feature = "qa") && !timing::enabled() {
+        tray::ensure();
+    }
     let quick = args.first().is_some_and(|s| s == "--quick");
     if quick {
         args.remove(0);
@@ -551,5 +667,5 @@ fn main() {
     } else {
         None
     };
-    native::run(quick, path);
+    native::run(quick, path, picker);
 }
