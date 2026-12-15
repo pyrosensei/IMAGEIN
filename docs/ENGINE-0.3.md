@@ -4,13 +4,13 @@ See [current desktop and uncapped export checks](DESKTOP.md) for later changes.
 
 **Local engineering checkpoint • 14 December 2026 • Windows x64**
 
-The desktop preview in `dist` is still 0.1. No new desktop release, Explorer installation, signing or publication took place. The window and its accessibility, launch, idle and close behavior need a separate UI review.
+At this checkpoint the desktop preview was still 0.1. No new desktop release, Explorer installation, signing or publication took place. The window and its accessibility, launch, idle and close behavior need a separate UI review.
 
-**Identity check, 15 December 2026.** The current package is `imagein`, the Windows target is `IMAGEIN` and the executable is `IMAGEIN.exe`. The 14 December results below refer to the frozen 0.3 checkpoint under the previous project name. All 62 entries in its source manifest match the saved snapshot in `.lab\imagein\before\0.3.0-source`. The new build passed 78 release tests including two additional Explorer fixture tests. Its evaluator reproduced all 57 fresh files byte for byte, 12 original reuses and 11 expected refusals, and passed the separate 16 contracts. The local logs are under `.lab\imagein`. These measurements concern the engine. The [new desktop plan](FRONTEND.md) is still under review.
+**Identity check, 15 December 2026.** The current package is `imagein`, the Windows target is `IMAGEIN` and the executable is `IMAGEIN.exe`. The 14 December results below refer to the frozen 0.3 checkpoint under the previous project name. All 62 entries in its source manifest match the saved snapshot in `.lab\imagein\before\0.3.0-source`. The new build passed 78 release tests including two additional Explorer fixture tests. Its evaluator reproduced all 57 fresh files byte for byte, 12 original reuses and 11 expected refusals, and passed the separate 16 contracts. The local logs are under `.lab\imagein`. These measurements concern the engine. The [desktop plan](archive/FRONTEND.md) was under review at the time.
 
 **Measured result.** At a strict 200 KB limit, the Flowers copy is 198,474 bytes. The session reached a verified save in 310 ms with 72.50 MiB peak working set, down from 393 ms and 114.97 MiB in 0.2. A fresh fictional invoice fit in 37,362 bytes with every pixel retained. The 30 KB stress case still merges colors. Six of 112 comparisons lost a small amount on one or both viewing grids.
 
-The [quality table](backend-0.3.csv) contains both versions' sizes, settings, dimensions, scores, detail measurements and output hashes for 112 successful pairs. [Process medians](backend-0.3-cost.csv) and [session medians](backend-0.3-session.csv) cover CPU, elapsed time, peak and retained memory. The images stay local. [Earlier 0.2 comparisons](ENGINE.md) remain available.
+The [quality table](benchmarks/backend-0.3.csv) contains both versions' sizes, settings, dimensions, scores, detail measurements and output hashes for 112 successful pairs. [Process medians](benchmarks/backend-0.3-cost.csv) and [session medians](benchmarks/backend-0.3-session.csv) cover CPU, elapsed time, peak and retained memory. The images stay local. [Earlier 0.2 comparisons](ENGINE.md) remain available.
 
 ## Run it
 
@@ -229,4 +229,4 @@ python -B tools\qa\score_runs.py "$base\verified-art"
 python -B tools\qa\report_backend.py $base "$base\reports" --art $run --text $run
 ```
 
-The [desktop workflow](FRONTEND.md) is in design review. The existing Win32 host has been renamed and built. The proposed interaction remains unimplemented. Before any publication, confirm the owner and license, revisit [third-party notices](../CREDITS.md) and separately test the window, keyboard behavior, Explorer entry point and real idle memory.
+The original [desktop proposal](archive/FRONTEND.md) was reviewed after this benchmark. See [desktop checks](DESKTOP.md) for later work and [credits](../CREDITS.md) for third-party notices.

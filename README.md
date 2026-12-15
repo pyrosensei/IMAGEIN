@@ -161,7 +161,7 @@ See [input tests](src/input/tests.rs), [progressive JPEG cases](src/jpeg/tests_p
 | PNG | Full-color encoding, exact indexed palettes for suitable artwork, or reduced colors through `quantette`. Explicit PNG resizing requires permission when a cap alone would force smaller dimensions. |
 | WebP | `libwebp` provides lossy, near-lossless and lossless paths. Alpha is checked against the expected result after geometry changes. |
 
-The [quality comparisons](docs/backend-0.3.csv) and [process measurements](docs/backend-0.3-cost.csv) are historical benchmark data. The desktop uses cheaper estimates during a real edit.
+The [quality comparisons](docs/benchmarks/backend-0.3.csv) and [process measurements](docs/benchmarks/backend-0.3-cost.csv) are historical benchmark data. The desktop uses cheaper estimates during a real edit.
 
 </details>
 
@@ -212,6 +212,20 @@ After closing the app, removing `%LOCALAPPDATA%\IMAGEIN\Appearance` resets the t
 </details>
 
 ## Build from source
+
+<details>
+<summary><strong>Where to find things in this repository</strong></summary>
+
+| If you want to… | Start here |
+| --- | --- |
+| Follow an image from input to verified copy | [Rust library](src/lib.rs) · [Engine notes](docs/ENGINE-0.3.md) |
+| Work on the editor, tray or update notices | [Windows desktop](src/desktop/) · [Desktop checks](docs/DESKTOP.md) |
+| Understand Windows 11 right-click support | [Explorer command](explorer/) · [Package identity](modern/) |
+| Reproduce a result or measure quality | [Command-line examples](examples/) · [QA scripts](tools/qa/) · [Benchmark data](docs/benchmarks/) |
+| Prepare a release | [Packaging tools](tools/PACKAGING.md) · [Release checklist](docs/RELEASE.md) |
+| Compare the original designs with the current app | [Historical notes](docs/archive/) · [Current screenshots and demo](docs/media/) |
+
+</details>
 
 Use PowerShell 7, stable Rust for `x86_64-pc-windows-gnu` with Rust LLD, and LLVM-MinGW with its C compiler and `windres` on PATH. The tested toolchain used Rust 1.100.1. The [linker configuration](.cargo/config.toml) targets GNU x64. Run from the repository root.
 

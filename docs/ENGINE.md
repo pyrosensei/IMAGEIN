@@ -45,7 +45,7 @@ A session uses one worker, one pending request and one pending answer. Edits inv
 
 ## Results
 
-The [complete Auto comparison](engine-results.csv) covers four inputs at five identical byte ceilings. The release library passed 17 tests. Across Auto, JPG, PNG and WebP, the final run produced 57 new files, reused 12 originals and correctly stopped six PNG requests requiring resizing and five transparent JPEG requests lacking permission. The evaluator reopened all accepted results and compared them with the decoded proofs. A second decoder, Pillow, verified format, extension, sizes, orientation-adjusted dimensions, alpha and hashes. The input hashes were unchanged.
+The [complete Auto comparison](benchmarks/engine-results.csv) covers four inputs at five identical byte ceilings. The release library passed 17 tests. Across Auto, JPG, PNG and WebP, the final run produced 57 new files, reused 12 originals and correctly stopped six PNG requests requiring resizing and five transparent JPEG requests lacking permission. The evaluator reopened all accepted results and compared them with the decoded proofs. A second decoder, Pillow, verified format, extension, sizes, orientation-adjusted dimensions, alpha and hashes. The input hashes were unchanged.
 
 The projected size is never used as the reported byte count. The upright 1,970 × 4,160 phone photo produced these Auto results.
 

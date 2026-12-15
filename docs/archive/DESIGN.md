@@ -1,5 +1,7 @@
 # Choosing a one-photo workflow
 
+> Historical notes for an earlier build. See the [current desktop guide](../DESKTOP.md) for the shipped workflow.
+
 The [PowerToys request](https://github.com/microsoft/PowerToys/issues/8790) starts with a byte budget. The [UPSC FAQ, questions 43–45](https://upsconline.gov.in/OTRP/candidate/faq.php) illustrates why a green light must be qualified. That example specifies 20–300 KB, JPG/JPEG, pixel constraints and legibility. Always check the current form. 200 KB is our example.
 
 ## Visual study • 14 December 2026

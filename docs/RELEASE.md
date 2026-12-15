@@ -1,6 +1,6 @@
 # IMAGEIN release checklist
 
-**Status on 15 December 2026** · 0.3.2 desktop preview candidate. The pre-rename desktop package is archived separately. See [current desktop checks](DESKTOP.md). Check first-run startup, persistent opt-out, exit, sign-in, uninstall and Explorer restart in a disposable account before distribution. The original [design proposal](FRONTEND.md) includes deferred work. The source repository is public. Confirm the taskbar icon and saved appearance from the deployed Windows 11 menu, including after relaunch.
+**Status on 15 December 2026** · [IMAGEIN 0.3.2](https://github.com/pyrosensei/IMAGEIN/releases/tag/v0.3.2) is a public GitHub release. Its binary includes preview releases in update checks. The pre-rename desktop package is archived separately. See [current desktop checks](DESKTOP.md). Check first-run startup, persistent opt-out, exit, sign-in, uninstall and Explorer restart in a disposable account before distribution. The original [design proposal](archive/FRONTEND.md) includes deferred work. The source repository is public. Confirm the taskbar icon and saved appearance from the deployed Windows 11 menu, including after relaunch.
 
 ## Release checks and distribution channels
 
@@ -16,7 +16,7 @@ For the Microsoft Store prototype, build with `IMAGEIN_STORE=1` in a separate ta
 
 1. Confirm the release comes from pyrosensei/IMAGEIN and includes the MIT license and applicable notices. Review name suitability before distribution.
 2. Review the [locked third-party notices](../THIRD-PARTY.txt), Rust library notices and redistribution terms. Regenerate with `tools\credits.ps1` using the release toolchain. Keep privately licensed samples and parent research out of all packages.
-3. Complete the [frontend acceptance checks](FRONTEND.md#acceptance-checks). Use a clean standard-user Windows account, disposable files, screen reader, high contrast, two monitors and several display scales. Require separate authorization for live Explorer tests. Check both removal and upgrade. The old Fits verb must block enabling a duplicate.
+3. Complete the [frontend acceptance checks](archive/FRONTEND.md#acceptance-checks). Use a clean standard-user Windows account, disposable files, screen reader, high contrast, two monitors and several display scales. Require separate authorization for live Explorer tests. Check both removal and upgrade. The old Fits verb must block enabling a duplicate.
 4. Rebuild the locked default binary from the [README](../README.md), run format checks, tests, Clippy and the evaluator cases. Do not ship a `qa` build. Record the toolchain, OS, hashes, launch method, idle CPU and memory. Confirm real output paths and save failure recovery on disk.
 
 ## With separate packaging approval

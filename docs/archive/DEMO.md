@@ -1,6 +1,8 @@
 # From file rejection to a verified copy
 
-Use the supplied fictional [student pass](Field%20School.png). Keep any real form or personal files off screen.
+> Historical notes for an earlier build. See the [current desktop guide](../DESKTOP.md) for the shipped workflow.
+
+Use the supplied fictional [student pass](../Field%20School.png). Keep any real form or personal files off screen.
 
 **0–5 seconds** — Start at the drop surface. Show the 200 KB requirement. Drop the 333,672-byte PNG.
 

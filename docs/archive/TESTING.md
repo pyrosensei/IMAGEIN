@@ -1,5 +1,7 @@
 # Verification • 14 December 2026
 
+> Historical notes for an earlier build. See the [current desktop guide](../DESKTOP.md) for the shipped workflow.
+
 Measured locally on a 13th Gen Intel Core i5-13500HX, Windows build 26200, x64 GNU Rust 1.100.1. Results are observations on this machine. No form was contacted.
 
 ## Strictly below 200,000 bytes
@@ -39,7 +41,7 @@ Computer Use could identify the window but was not approved to interact with it.
 
 ## Repeat locally
 
-Use PowerShell 7 from the project folder with the build prerequisites in README. The optional phone test uses the original file linked in [credits](../CREDITS.md). Store it as `.lab/Flowers.jpg`. Its SHA-256 is `E666F6DAC2E4CA6B56EE632DB4751040C7FFB1266B606F46F906178D069F7A64`. The check example expects this input. The screenshot harness skips phone scenes when it is absent. Use the default window size and 125% for the calibrated synthetic click.
+Use PowerShell 7 from the project folder with the build prerequisites in README. The optional phone test uses the original file linked in [credits](../../CREDITS.md). Store it as `.lab/Flowers.jpg`. Its SHA-256 is `E666F6DAC2E4CA6B56EE632DB4751040C7FFB1266B606F46F906178D069F7A64`. The check example expects this input. The screenshot harness skips phone scenes when it is absent. Use the default window size and 125% for the calibrated synthetic click.
 
 ~~~powershell
 ./tools/qa/fixtures.ps1
