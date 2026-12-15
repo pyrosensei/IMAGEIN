@@ -1,4 +1,12 @@
-# IMAGEIN 0.3 desktop checks
+# IMAGEIN desktop checks
+
+## 0.3.1 window and appearance checks
+
+The standalone x64 EXE tested here has SHA-256 `103d96a37536841f1ff2774076d33821173ce69614f8c6d34ccc4d4d4cb04aa4`. At 120 DPI (125%), both Compact and the full window reported **IMAGEIN** via GetWindowTextW, including after switching modes. Both returned 20 px small and 40 px large native icons. The package keeps its existing identity. No explicit AppUserModelID override is set. The 39 PNGs in the external Assets folder matched the package copies. All 40 source files in the unsigned MSIX matched the stage.
+
+The release editor was tested off-screen with an isolated settings folder. Dark and Jade selected in the full editor appeared in a subsequent Compact launch. The next full launch restored Dawn and Clay, then wrote Light and Iris. User selections are stored separately under `%LOCALAPPDATA%\IMAGEIN\Appearance`, only on an explicit choice. QA builds, tests and `--timings` runs skip real preferences. To exercise persistence there, set `IMAGEIN_QA_PREFS` to an absolute disposable test folder. Unit tests also covered older editors, malformed files and all twelve combinations. The 90 library tests, 8 desktop tests, 2 shell tests, Clippy and the DLL smoke test passed. These checks do not verify the installed taskbar icon, Windows cache refresh, a change between monitors or an actual reboot.
+
+## Earlier 0.3.0 recording
 
 Windows x64 development build, 15 December 2026. SHA-256 of the 9,207,296-byte recorded executable is `177999ae8573dfde01b7316eb6e270189969d19bb86ca427c6237c1744e938de`. This is a local test report, not a binary release.
 

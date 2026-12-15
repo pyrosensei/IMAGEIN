@@ -1,6 +1,6 @@
 # IMAGEIN release checklist
 
-**Status on 15 December 2026** · Local 0.3.0 development build only. The pre-rename desktop package is archived separately. See [current desktop checks](DESKTOP.md). Check first-run startup, persistent opt-out, exit, sign-in, uninstall and Explorer restart in a disposable account before distribution. The original [design proposal](FRONTEND.md) includes deferred work. The source repository is public. No IMAGEIN binary release was packaged, signed or published.
+**Status on 15 December 2026** · 0.3.1 desktop release candidate. The pre-rename desktop package is archived separately. See [current desktop checks](DESKTOP.md). Check first-run startup, persistent opt-out, exit, sign-in, uninstall and Explorer restart in a disposable account before distribution. The original [design proposal](FRONTEND.md) includes deferred work. The source repository is public. Confirm the taskbar icon and saved appearance from the deployed Windows 11 menu, including after relaunch.
 
 ## Before creating a release candidate
 
