@@ -1,13 +1,16 @@
-# Release preparation
+# IMAGEIN release checklist
 
-Working name Fits, draft version 0.1.0. Local preview only. No repository, release or publication has been created on GitHub.
+**Status on 15 December 2026** · Local 0.3.0 development build only. The pre-rename desktop package is archived separately. The new window is [a proposal](FRONTEND.md). No IMAGEIN release was packaged, signed, pushed or published.
 
-1. Confirm the owner, copyright holder, repository name, working name and license. Recommendation — MIT for a small desktop utility with straightforward reuse. Add the approved LICENSE and Cargo metadata before describing the code as open source.
-2. Review the notices in THIRD-PARTY.txt against Cargo.lock and any toolchain redistribution requirements. The Windows Cargo tree includes build tools. Some crates ship only an SPDX declaration. Check their upstream notices, especially egui, profiling, gl_generator, khronos_api, clipboard-win and winapi target support. Review signing and accessibility before wider distribution.
-3. Test on a clean Windows machine with a normal user account. Exercise Explorer drop, native Open and Save dialogs, path paste into a file picker, cancellation, duplicate names and long Unicode paths. Test a lower-powered GPU and actual high-DPI monitor changes. Never upload private documents during QA.
-4. Run the locked test/build commands from README. Recreate notices with tools/credits.ps1. Package the normal release build with tools/package.ps1. Check the archive inventory and SHA-256 hashes. Keep the source archive independent of the parent folder, local toolchain and QA inputs.
-5. With explicit approval only, publish a scoped repository, tag the reviewed source and attach the x64 ZIP, checksums and notes to a GitHub release. Until then keep all artifacts local.
+## Before creating a release candidate
 
-## Draft notes
+1. Confirm the owner, copyright holder, repository name and license. MIT is recommended for a small reusable desktop utility. Add the approved LICENSE, Cargo metadata, source archive entry and portable notice. Confirm suitability of the name independently before publication.
+2. Review the [locked third-party notices](../THIRD-PARTY.txt), Rust library notices and redistribution terms. Regenerate with `tools\credits.ps1` using the release toolchain. Keep privately licensed samples and parent research out of all packages.
+3. Complete the [frontend acceptance checks](FRONTEND.md#acceptance-checks). Use a clean standard-user Windows account, disposable files, screen reader, high contrast, two monitors and several display scales. Require separate authorization for live Explorer tests. Check both removal and upgrade. The old Fits verb must block enabling a duplicate.
+4. Rebuild the locked default binary from the [README](../README.md), run format checks, tests, Clippy and the evaluator cases. Do not ship a `qa` build. Record the toolchain, OS, hashes, launch method, idle CPU and memory. Confirm real output paths and save failure recovery on disk.
 
-A portable utility to produce a verified JPEG under a user-supplied maximum. Inspect the actual encoded bytes alongside the original and reuse the saved file path. Still JPEG/PNG input only. No range validation, automatic cropping, HEIC support or guarantee of portal acceptance.
+## With separate packaging approval
+
+Review `tools\package.ps1` before running it. It stages a new `dist\IMAGEIN-<version>` directory and refuses to reuse an existing one. Confirm the executable metadata, archive inventory, source build from the extracted tree, notice coverage and SHA-256 checksums. Ensure archived screenshots are clearly labeled. Include current screenshots of fictional data only after testing the actual window. Exclude toolchains, QA outputs, local paths and test inputs. Verify the clean install and removal flow. Signing requires separate approval.
+
+Publish a reviewed repository, tag, portable ZIP, source ZIP, checksums and release notes only after explicit owner approval. Describe the strict maximum, local processing, changes to metadata or color, limitations on source sizes and the lack of any guarantee that a form accepts the result.

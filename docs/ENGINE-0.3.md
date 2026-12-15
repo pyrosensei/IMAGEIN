@@ -1,8 +1,10 @@
-# Fits 0.3.0 backend
+# IMAGEIN 0.3.0 backend
 
 **Local engineering checkpoint • 14 December 2026 • Windows x64**
 
-The evaluator is ready for independent testing. The desktop preview in `dist` is still 0.1. No new desktop release, Explorer installation, signing or publication took place. The window and its accessibility, launch, idle and close behavior need a separate UI review.
+The desktop preview in `dist` is still 0.1. No new desktop release, Explorer installation, signing or publication took place. The window and its accessibility, launch, idle and close behavior need a separate UI review.
+
+**Identity check, 15 December 2026.** The current package is `imagein`, the Windows target is `IMAGEIN` and the executable is `IMAGEIN.exe`. The 14 December results below refer to the frozen 0.3 checkpoint under the previous project name. All 62 entries in its source manifest match the saved snapshot in `.lab\imagein\before\0.3.0-source`. The new build passed 78 release tests including two additional Explorer fixture tests. Its evaluator reproduced all 57 fresh files byte for byte, 12 original reuses and 11 expected refusals, and passed the separate 16 contracts. The local logs are under `.lab\imagein`. These measurements concern the engine. The [new desktop plan](FRONTEND.md) is still under review.
 
 **Measured result.** At a strict 200 KB limit, the Flowers copy is 198,474 bytes. The session reached a verified save in 310 ms with 72.50 MiB peak working set, down from 393 ms and 114.97 MiB in 0.2. A fresh fictional invoice fit in 37,362 bytes with every pixel retained. The 30 KB stress case still merges colors. Six of 112 comparisons lost a small amount on one or both viewing grids.
 
@@ -13,7 +15,7 @@ The [quality table](backend-0.3.csv) contains both versions' sizes, settings, di
 Use a new output directory on each run. The supplied Windows development workspace includes Rust 1.100.1, the GNU x64 target, LLVM-MinGW, Rust LLD and cached locked dependencies. `local.ps1` selects this toolchain for the current shell. A clean checkout needs its own GNU x64 Rust toolchain, MinGW with a C compiler and windres, rustfmt and Clippy. Run `cargo fetch --locked` once before building offline.
 
 ```powershell
-# From the Fits directory on this PC
+# From the project root on this PC
 . .\local.ps1
 cargo fmt --check
 cargo test --release --locked --offline --lib
@@ -41,12 +43,12 @@ For the local QA files use the following commands. Replace the filenames with yo
 ## What a successful result means
 
 - The maximum is **exclusive**. 200 KB allows 199,999 bytes. Decimal KB and MB resolve to whole bytes from 1 KB through 100 MB. No exact file length, minimum, artificial file padding or assurance that another form rule passes.
-- Auto reuses a fully decoded, compatible, correctly named original if it fits and no requested edit requires conversion. It returns the source path, preserving the original bytes and metadata. `--fresh` requires a new file. An unchanged source may retain GPS, profile and other metadata. Fresh encodes usually remove metadata and may lose a profile. Fits does no ICC color conversion.
+- Auto reuses a fully decoded, compatible, correctly named original if it fits and no requested edit requires conversion. It returns the source path, preserving the original bytes and metadata. `--fresh` requires a new file. An unchanged source may retain GPS, profile and other metadata. Fresh encodes usually remove metadata and may lose a profile. IMAGEIN does no ICC color conversion.
 - Choose `auto`, `jpg`, `png` or `webp`. Explicit formats stay fixed. `--q=1` through `--q=100` set a codec parameter for JPEG or lossy WebP. With Auto, fixed Q selects WebP. Q80 and Q90 are settings, never percentages of detail. A locked Q can require fewer pixels. `--keep` forbids changes in dimensions. PNG may reduce colors, but additional shrinking for a byte budget requires `--resize-png`. A restrictive combination can fail.
 - `--lossless` requires identical upright samples at original dimensions. It refuses a conflicting quality setting, edits, unsupported depth or profile conversion, or an insufficient budget. The data may be repacked or metadata removed. A reduced palette is labeled with its color count. Fully lossless codecs after edits or depth conversion are reported as re-encoded. The original bytes are the only way to preserve everything.
 - `--width` and `--height` set upper bounds. `--crop=X,Y,W,H` uses a caller-selected rectangle in upright pixels from the top left. `--exact=WxH` locks the final canvas. A mismatched aspect ratio or smaller input requires an appropriate crop or explicit `--pad=white`, `--pad=RRGGBB` or `--pad=transparent`. Extra odd pixels go right and down. No inferred crop, enlargement or stretch. A bounded crop view keeps the resize filter from reaching hidden pixels outside the selection.
 - Opaque JPEG requires explicit `--white` if the selected region or new padding has transparency. Check this before resizing, including very faint 16-bit transparency. Transparency outside the selected region does not count. A compliant 16-bit original is preserved. Conversion to 8-bit is flagged and partial alpha is mapped to 1–254. For PNG and WebP the candidate captures a digest of the actual resampled alpha plane. The decoded output must match, including when dimensions change. Resampling itself can average out very small features.
-- New inputs are limited to 64 MiB inclusive, 32 million pixels and 8,192 pixels per side. The exclusive upload ceiling is independent. `Proof::exceeds_input_limit()` and `exceeds_input_limit` in the phase report flag verified files over 67,108,864 bytes. A future confirmation, particularly before replacement, needs to warn that Fits cannot reopen that output as a new input.
+- New inputs are limited to 64 MiB inclusive, 32 million pixels and 8,192 pixels per side. The exclusive upload ceiling is independent. `Proof::exceeds_input_limit()` and `exceeds_input_limit` in the phase report flag verified files over 67,108,864 bytes. A future confirmation, particularly before replacement, needs to warn that IMAGEIN cannot reopen that output as a new input.
 
 ## Integrity and the worker lifecycle
 
@@ -62,7 +64,7 @@ The normal path creates a new sibling or an explicitly chosen new filename. It l
 
 One bounded IFD0 parser supplies upright orientation for JPEG, PNG and WebP, previews, crop, proof and export. It handles both TIFF byte orders, PNG eXIf before image data or after the last IDAT, and WebP EXIF with or without the six-byte Exif prefix. Malformed or conflicting orientation metadata returns an explicit unsupported result. Unused optional fields do not trigger rotation. Reuse preserves the tag. A pixel re-encode emits upright pixels without a stale tag. Coefficient-preserving JPEG repacks retain the required orientation.
 
-The old gray areas were reproduced by deliberately cutting disposable JPEGs. A permissive decoder could supply pixels for missing data. Even strict decoding with a reinserted end marker missed some cuts. Fits now walks the Huffman stream before a strict zune-jpeg decode of borrowed bytes. It checks component grids, restart order and intervals, stuffing, scan bounds, required bits, DC before AC, spectral bands, successive approximation and EOB runs. Progressive AC refinement needs one 64-bit nonzero mask per visited block. The mask is released before RGB decoding. There is no second raster or automatic repair.
+The old gray areas were reproduced by deliberately cutting disposable JPEGs. A permissive decoder could supply pixels for missing data. Even strict decoding with a reinserted end marker missed some cuts. IMAGEIN now walks the Huffman stream before a strict zune-jpeg decode of borrowed bytes. It checks component grids, restart order and intervals, stuffing, scan bounds, required bits, DC before AC, spectral bands, successive approximation and EOB runs. Progressive AC refinement needs one 64-bit nonzero mask per visited block. The mask is released before RGB decoding. There is no second raster or automatic repair.
 
 Supported JPEGs use 8-bit Huffman sequential or progressive coding with supported grayscale, three-component and four-component layouts. A resource guard rejects more than 100 scans as unsupported. A valid short progression can stop after initial DC for all components. A cut exactly at a legal scan boundary followed by a proper end marker may be indistinguishable from that intentional short image. These checks cannot detect every change to a still-decodable image.
 
@@ -193,18 +195,19 @@ The final frozen evaluator has SHA-256 `5f9d30110b2a7a8166666f2913a3a1685814a3ed
 - 76 release tests. The cases include malformed PNG CRCs through IEND, invalid RIFF bounds and missing padding, valid unknown chunks, complete and incomplete JPEG scans with and without restarts, odd sizes, grayscale and CMYK, mirrored orientations 1–8, opaque selections within transparent images, memory bounds and delayed or cancelled operations.
 - 16 evaluator contracts with independent decoding. A 6,562-byte PNG at an exclusive 6,562-byte ceiling was converted to a 3,102-byte WebP. A looser limit reused it. JPEG flattening without consent, impossible dimensions, invalid combinations and insufficient lossless budgets failed without a copy. Source hashes were checked.
 - A sparse partial 16-bit alpha value of 65,534 in a 64 × 64 selection still required JPEG consent at 1 × 1. Selecting an adjacent opaque region was allowed. PNG and WebP tests matched resized alpha and refused a simulated mismatch.
-- An actual 67,108,864-byte input was accepted and 67,108,865 bytes refused. A synthetic 6,000 × 4,800 noise JPEG of 33,775,464 bytes exported as a verified 85,541,031-byte PNG under 100 MB. The flag was set. Pillow independently loaded it and the SHA-256 matched. Fits refused to use that larger file as a new source.
+- An actual 67,108,864-byte input was accepted and 67,108,865 bytes refused. A synthetic 6,000 × 4,800 noise JPEG of 33,775,464 bytes exported as a verified 85,541,031-byte PNG under 100 MB. The flag was set. Pillow independently loaded it and the SHA-256 matched. IMAGEIN refused to use that larger file as a new source.
 - Save tests cover concurrent sibling creation and replacement, revoked destinations, same-length source changes, proof relabeling, interrupted staging, final verification failure, restoring a previous file, read-only files, truncated and extra file data and changed bytes. The tests exercise failure paths on disposable files. They do not emulate a disk controller failure.
 
 ## Reproduction notes for the development workspace
 
-The frozen 0.2 evaluator, source, output hashes and corpus are under `.lab\baseline-0.2.0`. The current evaluator, companion tools, hash manifest, comparison images and raw timings are under `.lab\v03\checkpoint`. The first holdout report is under `.lab\v03\holdouts\final`. The separate text run was first inspected under `.lab\v03\text-holdout\locked-01`. The verified rerun is `locked-02`. In a `blind` crop the left image is always the original. Consult `key.csv` for the two randomized positions after inspecting the sheet.
+The frozen 0.2 evaluator, source, output hashes and corpus are under `.lab\baseline-0.2.0`. The frozen 0.3 evaluator, companion tools, hash manifest, comparison images and raw timings are under `.lab\v03\checkpoint`. The first holdout report is under `.lab\v03\holdouts\final`. The separate text run was first inspected under `.lab\v03\text-holdout\locked-01`. The verified rerun is `locked-02`. In a `blind` crop the left image is always the original. Consult `key.csv` for the two randomized positions after inspecting the sheet.
 
 The fixed-order inspection sheets in `checkpoint\demo\inspect` show source, 0.2 and 0.3 from left to right. The exception is `flowers-200-keep.png`, which compares the source with 0.3 Auto and 0.3 Keep. Files ending in `.zoom.png` show a 3× nearest-neighbor detail.
 
-For a rerun, choose unused directory and run names. These scripts require the private QA data, Python with Pillow and NumPy, and the separate local `tools\metric` build at `target\metric\release\fits-score.exe`. They do not ship with the executable.
+For a rerun, choose unused directory and run names. These scripts require the private QA data, Python with Pillow and NumPy, and the separate local `tools\metric` build at `target\metric\release\imagein-score.exe`. They do not ship with the executable.
 
 ```powershell
+cargo build --release --locked --offline --manifest-path tools\metric\Cargo.toml --target-dir target\metric
 $run = 'independent01'
 $base = ".\.lab\v03\$run"
 New-Item -ItemType Directory -Path $base
@@ -224,4 +227,4 @@ python -B tools\score_runs.py "$base\verified-art"
 python -B tools\report_backend.py $base "$base\reports" --art $run --text $run
 ```
 
-The next step is independent review of the backend and sample exports. The desktop workflow remains paused for joint design. Before any publication, confirm the owner and license, revisit [third-party notices](../CREDITS.md) and separately test the window, keyboard behavior, Explorer entry point and real idle memory.
+The [desktop workflow](FRONTEND.md) is in design review. The existing Win32 host has been renamed and built. The proposed interaction remains unimplemented. Before any publication, confirm the owner and license, revisit [third-party notices](../CREDITS.md) and separately test the window, keyboard behavior, Explorer entry point and real idle memory.
