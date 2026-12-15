@@ -1240,7 +1240,15 @@ impl Scene {
                     LEFT,
                 );
                 self.label(rect(x + 60, 286, w - 73, 24), "Preview · No motion", p.mute);
-                self.label(rect(x, 337, w, 26), "Applies to this window only.", p.mute);
+                self.label(
+                    rect(x, 337, w, 26),
+                    if app.preference_error {
+                        "Could not save this choice. Try again."
+                    } else {
+                        "New windows use your selections."
+                    },
+                    if app.preference_error { p.bad } else { p.mute },
+                );
             }
             Page::Explorer => {
                 self.text(rect(x,78,w,60),"Classic menu for JPG, PNG and WebP. Windows 11 shows this under Show more options. The first menu needs a separate package.",p.ink,15,false,WRAP);

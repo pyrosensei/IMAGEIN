@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 //! IMAGEIN for Windows. The editor is disposable. The optional tray owns no image data.
+mod appearance;
 mod dialogs;
 mod editor;
 mod native;
@@ -55,6 +56,8 @@ struct App {
     editor: editor::Editor,
     geometry: imagein::Geometry,
     return_focus: Id,
+    preferences: appearance::Preferences,
+    preference_error: bool,
     theme: usize,
     accent: usize,
     scale: f32,
@@ -77,6 +80,8 @@ struct App {
 impl App {
     fn new(hwnd: HWND, quick: bool) -> Self {
         let target = hwnd as usize;
+        let preferences = appearance::Preferences::current();
+        let (theme, accent) = preferences.load();
         Self {
             hwnd,
             session: Session::waiting(move || unsafe {
@@ -96,8 +101,10 @@ impl App {
             editor: Default::default(),
             geometry: Default::default(),
             return_focus: MAX,
-            theme: 0,
-            accent: 0,
+            preferences,
+            preference_error: false,
+            theme,
+            accent,
             scale: 1.,
             scroll: 0,
             compare: false,
@@ -615,11 +622,13 @@ impl App {
             }
             i if (THEME..THEME + 3).contains(&i) => {
                 self.theme = (i - THEME) as usize;
+                self.preference_error = self.preferences.theme(self.theme).is_err();
                 self.color_title();
                 self.layout()
             }
             i if (ACCENT..ACCENT + 4).contains(&i) => {
                 self.accent = (i - ACCENT) as usize;
+                self.preference_error = self.preferences.accent(self.accent).is_err();
                 self.layout()
             }
             _ => {}
