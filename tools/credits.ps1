@@ -35,4 +35,4 @@ $index=foreach($line in $entries){
     }
     "$name $ver   $lic   https://crates.io/crates/$name/$ver"
 }
-@("Fits - third-party notices for Windows x64","Includes build dependencies and the bundled libwebp notices.","This software is based in part on the work of the Independent JPEG Group.","",$index,"",$(foreach($n in $notices.Keys){"---";$notices[$n];"";$n;""})) | Set-Content THIRD-PARTY.txt -Encoding utf8
+@("IMAGEIN - third-party notices for Windows x64","Includes build dependencies and the bundled libwebp notices.","This software is based in part on the work of the Independent JPEG Group.","",$index,"",$(foreach($n in $notices.Keys){"---";$notices[$n];"";$n;""})) | Set-Content THIRD-PARTY.txt -Encoding utf8

@@ -1,4 +1,4 @@
-Fits - third-party notices for Windows x64
+IMAGEIN - third-party notices for Windows x64
 Includes build dependencies and the bundled libwebp notices.
 This software is based in part on the work of the Independent JPEG Group.
 

@@ -1,4 +1,4 @@
-# Credits and distribution notes
+# IMAGEIN credits and distribution notes
 
 The [0.3 backend](docs/ENGINE-0.3.md) uses Rust, image, zune-jpeg, mozjpeg-rs, png, libwebp through libwebp-sys, fast_image_resize, quantette, sha2 and Windows APIs including WIC. Cargo.lock pins the dependency graph. [THIRD-PARTY.txt](THIRD-PARTY.txt) lists Windows build dependencies and their packaged notices, including libwebp. Regenerate it with `tools/credits.ps1` after a dependency change.
 
@@ -6,6 +6,6 @@ The separate 0.1 desktop preview uses eframe, egui, jpeg-encoder and rfd. Its ar
 
 The private test input [Couple of flower](https://commons.wikimedia.org/wiki/File:Couple_of_flower.jpg) by சசிகுமார் காமராஜ் is available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Local QA rotated, scaled and compressed it. Neither the photo nor its derivatives are included in the source or portable archives.
 
-The backend checks also read [scikit-image example data](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.chelsea) and development images in local crate caches for webp and jpegli-rs. The private QA directory stays outside release archives. The comparison scripts use Pillow, NumPy and a separate fast-ssim2 executable. None runs in the Fits engine.
+The backend checks also read [scikit-image example data](https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.chelsea) and development images in local crate caches for webp and jpegli-rs. The private QA directory stays outside release archives. The comparison scripts use Pillow, NumPy and a separate fast-ssim2 executable. None runs in the IMAGEIN engine.
 
 Project ownership and the project license are pending confirmation. The terms of the dependencies remain separate.
