@@ -1,10 +1,18 @@
 # IMAGEIN desktop checks
 
+## 0.3.2 update notices
+
+The Windows desktop preview uses the [release channel and privacy rules](RELEASE.md#release-checks-and-distribution-channels). The 90 library and 12 desktop release tests passed. Local response fixtures covered semantic version ordering, prerelease flags, drafts, malformed and oversized responses, two simultaneous attempts, an offline failure, the 24-hour boundary and an explicit check with automatic checks off. The shell DLL was unchanged from the prior checks.
+
+The release editor ran with disposable per-process settings. A simulated newer cached version appeared in Compact and offered **View release on GitHub**. Equal versions produced no notice. Disabling automatic checks persisted into the next full window. Offline mode disabled check and toggle actions. This exercise made no network request and did not launch a browser. A live GitHub check after publishing remains separate.
+
+The standalone Store prototype did not expose the Updates control or the classic installation buttons. Its executable lacked the GitHub transport, release URL, startup command and classic verb marker. It was tested outside the Store. Package signing, submission and Store-managed updates are separate work.
+
 ## 0.3.1 window and appearance checks
 
 The standalone x64 EXE tested here has SHA-256 `103d96a37536841f1ff2774076d33821173ce69614f8c6d34ccc4d4d4cb04aa4`. At 120 DPI (125%), both Compact and the full window reported **IMAGEIN** via GetWindowTextW, including after switching modes. Both returned 20 px small and 40 px large native icons. The package keeps its existing identity. No explicit AppUserModelID override is set. The 39 PNGs in the external Assets folder matched the package copies. All 40 source files in the unsigned MSIX matched the stage.
 
-The release editor was tested off-screen with an isolated settings folder. Dark and Jade selected in the full editor appeared in a subsequent Compact launch. The next full launch restored Dawn and Clay, then wrote Light and Iris. User selections are stored separately under `%LOCALAPPDATA%\IMAGEIN\Appearance`, only on an explicit choice. QA builds, tests and `--timings` runs skip real preferences. To exercise persistence there, set `IMAGEIN_QA_PREFS` to an absolute disposable test folder. Unit tests also covered older editors, malformed files and all twelve combinations. The 90 library tests, 8 desktop tests, 2 shell tests, Clippy and the DLL smoke test passed. These checks do not verify the installed taskbar icon, Windows cache refresh, a change between monitors or an actual reboot.
+The release editor was tested off-screen with an isolated settings folder. Dark and Jade selected in the full editor appeared in a subsequent Compact launch. The next full launch restored Dawn and Clay, then wrote Light and Iris. User selections are stored separately under `%LOCALAPPDATA%\IMAGEIN\Appearance`, only on an explicit choice. QA builds, tests and `--timings` runs skip real preferences. To exercise persistence there, set `IMAGEIN_QA_PREFS` to an absolute disposable test folder. Unit tests also covered older editors, malformed files and all twelve combinations. The 90 library tests, 8 desktop tests, 2 shell tests, Clippy and the DLL smoke test passed. A separate live installation check on the development PC confirmed **Resize with IMAGEIN…** in the first Windows 11 menu for PNG and WebP. Both opened via Explorer. The taskbar showed the blue check, the title read IMAGEIN and the second launch restored Dark. Multi-monitor changes and a full reboot remain unverified.
 
 ## Earlier 0.3.0 recording
 

@@ -2,7 +2,15 @@
 
 **Resize and compress images for upload**
 
-Drop in a picture, choose a limit such as **35 KB** and inspect the result before saving a copy. IMAGEIN measures the encoded file, decodes the result and verifies the saved bytes. All processing stays on your PC. A limit of 35 KB means **fewer than 35,000 bytes**. Check any separate minimum, format and dimension rules on your form.
+Drop in a picture, choose a limit such as **35 KB** and inspect the result before saving a copy. IMAGEIN measures the encoded file, decodes the result and verifies the saved bytes. Pictures are processed on your PC. The desktop preview checks GitHub for new releases. A limit of 35 KB means **fewer than 35,000 bytes**. Check any separate minimum, format and dimension rules on your form.
+
+## Updates and privacy
+
+The standalone preview checks the [public GitHub releases](https://github.com/pyrosensei/IMAGEIN/releases) in the background when the full editor starts, at most once every 24 hours. This includes ordinary `--portable` launches. The tray, sign-in and right-click launches do not make an automatic request. Compact shows a cached newer version or **Check for updates…**. Open that panel to check manually. A newer version offers **View release on GitHub**. You decide whether to download it. IMAGEIN never downloads an update, runs an installer or replaces itself.
+
+Use **Updates → Check automatically once a day** to turn off automatic requests. This persists across launches. An explicit **Check for updates** can still contact GitHub. To start with all release network actions disabled, run `IMAGEIN.exe --offline --portable`. Put `--offline` first. Opening the app offline does not change the saved preference.
+
+The HTTPS request sends a fixed application name to api.github.com. GitHub sees the connection IP. IMAGEIN sends no images, file paths, account identifiers or usage analytics. The app stores the last attempt time, update preference and latest eligible version locally under `%LOCALAPPDATA%\IMAGEIN\Updates`. Removing this directory resets automatic checks to on. The [release notes for contributors](docs/RELEASE.md) explain the preview channel and Store build.
 
 ## Use the Windows desktop app
 
@@ -16,13 +24,13 @@ The default editor opens with **Maximum size** blank. Opening a photo alone make
 
 **Appearance** — Choose **Inspect → Appearance** from Compact or **Appearance** in the full editor. Light, Dark, Dawn and the accent are saved immediately for this Windows user. New windows, including Explorer launches and `--portable` sessions, read the same choices. Already open windows keep their current appearance. Dawn uses a gradient in the full window and a light background in Compact. Closing another editor cannot undo a newer choice.
 
-**Startup behavior** — A normal launch also starts the tray and defaults **Start with Windows** on once for the current Windows user. At sign-in only the tray opens. Click or right-click the IMAGEIN check mark in the notification area, possibly under the hidden-icons arrow. Use **Open IMAGEIN**, **Open image…**, **Start with Windows** or **Exit tray**. Closing an editor releases that window and its image data. Exit tray leaves existing editors and the sign-in preference alone. Unchecking the setting persists across launches. Launch with **`--portable`** to skip the tray and startup settings.
+**Startup behavior** — A normal standalone launch also starts the tray and defaults **Start with Windows** on once for the current Windows user. At sign-in only the tray opens. Click or right-click the IMAGEIN check mark in the notification area, possibly under the hidden-icons arrow. Use **Open IMAGEIN**, **Open image…**, **Start with Windows** or **Exit tray**. Closing an editor releases that window and its image data. Exit tray leaves existing editors and the sign-in preference alone. Unchecking the setting persists across launches. Launch with **`--portable`** to skip the tray and startup settings.
 
-**Explorer** — The optional classic command is under **File Explorer** in the full editor. Once enabled, right-click a photo and choose **Resize with IMAGEIN…**. On Windows 11 check **Show more options**. The [first-menu extension](explorer/README.md) and [unsigned package staging](modern/README.md) are separate from the standalone executable. The portable executable alone cannot put the command in the first Windows 11 menu. Both current shell commands open only the compact editor. They bypass the tray and startup settings. If the old classic command is installed, use Add classic command to update the managed copy, or remove it before switching to a modern installation. No signed installer is available.
+**Explorer** — The optional classic command is under **File Explorer** in the full editor. Once enabled, right-click a photo and choose **Resize with IMAGEIN…**. On Windows 11 check **Show more options**. The [first-menu extension](explorer/README.md) and [unsigned package staging](modern/README.md) are separate from the standalone executable. The portable executable alone cannot put the command in the first Windows 11 menu. The separately installed 0.3.1 extension was verified locally for PNG and WebP. Both current shell commands open only the compact editor. They bypass the tray and startup settings. If the old classic command is installed, use Add classic command to update the managed copy, or remove it before switching to a modern installation. No signed installer is available.
 
 ## Where the project stands
 
-Version 0.3.1 targets Windows x64. The project was previously called Fits. The local checkout keeps that folder name for historical links, and the archived 0.1 preview in `dist` is a different build. See [desktop checks](docs/DESKTOP.md) and the [0.3 engine checkpoint](docs/ENGINE-0.3.md). The [original design study](docs/FRONTEND.md) includes ideas beyond this build.
+Version 0.3.2 targets Windows x64. The project was previously called Fits. The local checkout keeps that folder name for historical links, and the archived 0.1 preview in `dist` is a different build. See [desktop checks](docs/DESKTOP.md) and the [0.3 engine checkpoint](docs/ENGINE-0.3.md). The [original design study](docs/FRONTEND.md) includes ideas beyond this build.
 
 ## Try the engine
 

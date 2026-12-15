@@ -1,6 +1,16 @@
 # IMAGEIN release checklist
 
-**Status on 15 December 2026** · 0.3.1 desktop release candidate. The pre-rename desktop package is archived separately. See [current desktop checks](DESKTOP.md). Check first-run startup, persistent opt-out, exit, sign-in, uninstall and Explorer restart in a disposable account before distribution. The original [design proposal](FRONTEND.md) includes deferred work. The source repository is public. Confirm the taskbar icon and saved appearance from the deployed Windows 11 menu, including after relaunch.
+**Status on 15 December 2026** · 0.3.2 desktop preview candidate. The pre-rename desktop package is archived separately. See [current desktop checks](DESKTOP.md). Check first-run startup, persistent opt-out, exit, sign-in, uninstall and Explorer restart in a disposable account before distribution. The original [design proposal](FRONTEND.md) includes deferred work. The source repository is public. Confirm the taskbar icon and saved appearance from the deployed Windows 11 menu, including after relaunch.
+
+## Release checks and distribution channels
+
+Use semantic tags such as `v0.3.2`. Mark previews as GitHub prereleases. The default build includes published previews. Set `IMAGEIN_CHANNEL=stable` at build time to exclude both GitHub prereleases and prerelease version tags. Both channels ignore drafts, invalid tags, older versions and differences in build metadata alone. The preview build compares against its numeric Cargo version. Use a higher numeric version for the next stable release if preview users should receive a notice.
+
+The checker makes one anonymous HTTPS GET to [the GitHub releases endpoint](https://docs.github.com/en/rest/releases/releases#list-releases) for pyrosensei/IMAGEIN and looks at the first 20 records. It ignores all response links, bodies and asset instructions. A notice opens the fixed project releases page only after a click. WinHTTP uses the system TLS checks, disables redirects, authentication and cookies, and limits reads to 512 KiB. The worker checks a five-second time budget between blocking calls and uses short per-operation timeouts. Offline, proxy-only, rate-limited and oversized responses may leave an older cached notice in place. A manual check reports failure. Automatic failures stay quiet. No polling occurs after startup.
+
+The desktop and Explorer commands share a local cache. An exclusive file lock prevents simultaneous checks. Attempts are recorded before sending, including failures. Manual checks bypass the 24-hour cooldown. `--offline` blocks release network actions for that launch. Automated tests, QA and `--timings` runs bypass live requests. Test an actual new release and the browser link separately before relying on live delivery.
+
+For the Microsoft Store prototype, build with `IMAGEIN_STORE=1` in a separate target folder. The build omits the GitHub transport and classic command registration code. It also skips tray startup and ignores tray-only launch modes. The Store manages updates. Use the package’s built-in Explorer extension. A local prototype does not establish Store listing, approval or delivery.
 
 ## Before creating a release candidate
 
