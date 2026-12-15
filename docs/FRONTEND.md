@@ -5,7 +5,7 @@
 
 ![Proposed compact IMAGEIN dialog with a 137 KB maximum and a 129,917-byte result](IMAGEIN-preview.png)
 
-The local review document `output/pdf/IMAGEIN-review.pdf` shows the small window, pending shortcut, aligned text, crop and padding, transparency, save choices and three visual directions. The first useful build would finish one trip from **Resize with IMAGEIN…** to a verified sibling file and an explicit **Copy path**. Opening or closing the window must never write an image.
+The first useful build would finish one trip from **Resize with IMAGEIN…** to a verified sibling file and an explicit **Copy path**. Opening or closing the window must never write an image.
 
 ## The short path
 

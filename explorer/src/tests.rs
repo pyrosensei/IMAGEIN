@@ -78,7 +78,10 @@ fn factory_real_shell_arrays_and_unload() {
         .parent()
         .unwrap();
     let pass = root.join("docs").join("Field School.png");
-    let other = root.join("docs").join("Field-School-under-200KB.jpg");
+    let other = root
+        .join("docs")
+        .join("media")
+        .join("field-school-35kb.webp");
     let text = root.join("README.md");
     unsafe {
         assert!(CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32) >= 0);

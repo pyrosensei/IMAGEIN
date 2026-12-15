@@ -1,6 +1,55 @@
+# Private toolchain, test inputs, recordings and release staging
 /.tools/
-/target/
-/dist/
 /.lab/
-/tmp/pdfs/
 /local.ps1
+/dist/
+/output/
+/tmp/
+
+# Cargo builds (including the Explorer DLL and QA metric crate)
+target/
+*.exe
+*.dll
+*.pdb
+*.rlib
+*.exp
+*.msix
+*.msixbundle
+*.appx
+*.zip
+
+# Local examples and images exported beside the supplied samples
+/pass-demo/
+/width-demo/
+/pass-check/
+/photo-check/
+/flowers-check/
+.imagein-*.tmp
+/docs/*-under-[0-9]*KB*.*
+/docs/*-under-[0-9]*MB*.*
+/docs/*-edited*.*
+/docs/media/*-under-[0-9]*KB*.*
+/docs/media/*-under-[0-9]*MB*.*
+/docs/media/*-edited*.*
+
+# Local configuration and signing material
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
+*.p12
+*.cer
+
+# Editor, OS and test caches
+.vs/
+.idea/
+.vscode/
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+Thumbs.db
+Desktop.ini
+.DS_Store
