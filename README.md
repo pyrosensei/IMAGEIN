@@ -6,9 +6,11 @@
 
 **Fit an image under your upload limit. Check the details before you save.**
 
-[**Download for Windows x64 ↓**](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN-0.3.2-windows-x64.zip) &nbsp; · &nbsp; [Watch&nbsp;demo](#demo) &nbsp; · &nbsp; [Architecture](#architecture) &nbsp; · &nbsp; [Build from source](#build-from-source)
+[**Download EXE ↓**](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN.exe) &nbsp; · &nbsp; [**Download ZIP ↓**](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN-0.3.2-windows-x64.zip) &nbsp; · &nbsp; [IMAGEIN 0.3.2 release](https://github.com/pyrosensei/IMAGEIN/releases/tag/v0.3.2)
 
-<sub>0.3.2 preview &nbsp; / &nbsp; Windows x64 &nbsp; / &nbsp; Rust &nbsp; / &nbsp; MIT</sub>
+<sub>Windows x64 &nbsp; / &nbsp; Rust &nbsp; / &nbsp; MIT</sub>
+
+[Watch&nbsp;demo](#demo) &nbsp; · &nbsp; [Architecture](#architecture) &nbsp; · &nbsp; [Build from source](#build-from-source)
 
 </div>
 
@@ -19,7 +21,7 @@
 
 <p align="center">
   <a href="docs/Field%20School.png">Original PNG</a> &nbsp; 333,672 bytes &nbsp; → &nbsp; <a href="docs/media/field-school-35kb.webp">Saved WebP</a> &nbsp; 34,144 bytes<br>
-  <sub>Same 1,024 × 656 dimensions. About 90% fewer bytes. Actual output from the Windows preview.</sub>
+  <sub>Same 1,024 × 656 dimensions. About 90% fewer bytes. Actual output from IMAGEIN 0.3.2.</sub>
 </p>
 
 ## Your form says “under 35 KB”
@@ -34,7 +36,12 @@ IMAGEIN checks the file and the constraints you entered. Only the receiving site
 
 ## Get started
 
-Download the [Windows ZIP](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN-0.3.2-windows-x64.zip), [check the release and SHA-256](https://github.com/pyrosensei/IMAGEIN/releases/tag/v0.3.2), then extract it to a folder you plan to keep. **`IMAGEIN.exe` is the only program to open.** `START-HERE.txt` explains setup and `THIRD-PARTY.txt` lists dependency notices. This preview is unsigned, so Windows may show a warning.
+Choose one download for **Windows x64**. Both contain the same unsigned executable. Windows may show a publisher warning. [Check the SHA-256 hashes](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/SHA256SUMS.txt) before opening it.
+
+- **[IMAGEIN.exe](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN.exe)** — Save the standalone app in a folder you plan to keep and double-click it. No installation required.
+- **[Windows ZIP](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN-0.3.2-windows-x64.zip)** — Extract the folder and open `IMAGEIN.exe`. This includes setup instructions, the [MIT license](LICENSE) and [third-party notices](THIRD-PARTY.txt). Keep the license and notices with the app when redistributing it.
+
+The [0.3.2 release](https://github.com/pyrosensei/IMAGEIN/releases/tag/v0.3.2) keeps the original archives. Their setup notes still say “preview.” The app checks the **preview update channel**, which includes newer prereleases as well as full releases.
 
 > [!IMPORTANT]
 > The first normal launch starts a tray icon and enables **Start with Windows** for your account. Uncheck it from the tray menu to opt out. Only the tray opens at sign-in. The full editor checks GitHub for updates at most once a day. **Images stay on your PC.**
@@ -47,7 +54,7 @@ Download the [Windows ZIP](https://github.com/pyrosensei/IMAGEIN/releases/downlo
 | Start from a file | In the full editor, choose **File Explorer** and add the classic command. Right-click a supported file → **Show more options → Resize with IMAGEIN…** on Windows 11. |
 | Try Compact without installing a command | Run `.\IMAGEIN.exe --offline --portable --quick ".\photo.jpg"` with your own path. |
 
-The first-level Windows 11 command requires a [separately registered package](modern/README.md). The ZIP provides the classic option. Both commands open the compact editor and skip startup changes.
+Both downloads offer the classic command. The first-level Windows 11 command requires a [separately registered package](modern/README.md). Both commands open the compact editor and skip startup changes. There is no public Microsoft Store package for this release.
 
 ## Choose what matters
 
@@ -215,7 +222,7 @@ cargo build --release --locked --offline --bin IMAGEIN --examples
 .\target\release\IMAGEIN.exe --offline --portable '.\docs\Field School.png'
 ```
 
-The desktop executable is `target\release\IMAGEIN.exe`. Older development folders may also contain `fits.exe` from the project's former name, Fits. The 0.3.2 download contains only `IMAGEIN.exe` and documentation.
+The desktop executable is `target\release\IMAGEIN.exe`. Older development folders may also contain `fits.exe` from the project's former name, Fits. The Windows ZIP contains only `IMAGEIN.exe` and documentation.
 
 ### Try the engine
 
