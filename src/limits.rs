@@ -1,6 +1,11 @@
 //! All limits are exclusive, decimal and expressed as integer bytes internally.
 use crate::Format;
 pub(crate) const INPUT_MAX: usize = 64 * 1024 * 1024;
+// Independent inclusive resource guard. A full 32 MP RGBA PNG with
+// incompressible pixels still fits. This is never a codec rate target.
+pub(crate) const ENCODED_MAX: usize = 128 * 1024 * 1024;
+pub(crate) const OUTPUT_ERROR: &str =
+    "The encoded image exceeds the 128 MiB output resource limit.";
 pub(crate) const OUTPUT_CEILING_MAX: usize = 100_000_000;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Unit {
@@ -81,7 +86,9 @@ pub fn filename_limit(bytes: usize) -> String {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Request {
+    /// Ignored when uncapped. Use byte_target() for mode-aware decisions.
     pub ceiling: usize,
+    pub uncapped: bool,
     pub format: Option<Format>,
     /// A fixed codec setting is also an explicit request to re-encode.
     pub quality: Option<u8>,
@@ -97,6 +104,7 @@ impl Default for Request {
     fn default() -> Self {
         Self {
             ceiling: 200_000,
+            uncapped: false,
             format: None,
             quality: None,
             max_width: None,
@@ -109,8 +117,19 @@ impl Default for Request {
     }
 }
 impl Request {
+    pub fn byte_target(self) -> Option<usize> {
+        (!self.uncapped).then_some(self.ceiling)
+    }
+
+    pub(crate) fn accepts(self, len: usize) -> bool {
+        len != 0 && len <= ENCODED_MAX && self.byte_target().is_none_or(|n| len < n)
+    }
+
     pub fn bounds(self, w: u32, h: u32) -> Result<(u32, u32), String> {
-        if !(1_000..=OUTPUT_CEILING_MAX).contains(&self.ceiling) {
+        if self
+            .byte_target()
+            .is_some_and(|n| !(1_000..=OUTPUT_CEILING_MAX).contains(&n))
+        {
             return Err(INVALID.into());
         }
         if self.quality.is_some_and(|q| !(1..=100).contains(&q)) {

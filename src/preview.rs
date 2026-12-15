@@ -22,12 +22,9 @@ impl Detail {
                 let bytes = input.read(&AtomicBool::new(false))?;
                 Ok(Pixels::decode(&bytes)?.0)
             }
-            Self::Output(bytes) => Ok(Pixels::decode_output(
-                bytes,
-                crate::limits::OUTPUT_CEILING_MAX,
-                &AtomicBool::new(false),
-            )?
-            .0),
+            Self::Output(bytes) => {
+                Ok(Pixels::decode_output(bytes, None, &AtomicBool::new(false))?.0)
+            }
         }
     }
 }
@@ -177,7 +174,8 @@ impl Source {
         check(cancel)?;
         let plan = recipe.plan(self.header.width, self.header.height)?;
         let request = recipe.request;
-        let allow_full = !plan.edited
+        let allow_full = !request.uncapped
+            && !plan.edited
             && !recipe.lossless
             && input.pixels.dims() == plan.bounds
             && self.size >= request.ceiling

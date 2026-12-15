@@ -206,7 +206,7 @@ impl Photo {
             && request.quality.is_none()
             && same_format
             && self.format.matches(&self.path)
-            && self.size < request.ceiling
+            && request.accepts(self.size)
             && src.dims() == (w, h)
         {
             let pixel_hash = src.digest();
@@ -260,22 +260,31 @@ impl Photo {
         let natural = r.quality.is_none();
         let candidate =
             |format, encoding, bytes| search::Candidate::new(image, format, encoding, bytes);
-        let near = self.size >= r.ceiling && self.size - r.ceiling <= self.size / 5;
+        let near = r
+            .byte_target()
+            .is_some_and(|cap| self.size >= cap && self.size - cap <= self.size / 5);
         if same_size
             && self.format == Format::Jpg
             && r.format.is_none_or(|f| f == Format::Jpg)
             && natural
-            && (recipe.lossless || near)
+            && (recipe.lossless || near || r.uncapped)
         {
             let bytes = self.identity().read(cancel)?;
-            if let Some(smaller) = jpeg::repack(&bytes, self.header.orientation, r.ceiling, cancel)
-            {
+            if let Some(smaller) = jpeg::repack(
+                &bytes,
+                self.header.orientation,
+                r.byte_target().unwrap_or(limits::ENCODED_MAX + 1),
+                cancel,
+            ) {
                 return Ok(candidate(Format::Jpg, Encoding::Repacked, smaller));
             }
             check(cancel)?;
         }
         if recipe.lossless && self.header.profile {
             return Err("The color profile cannot be preserved in this conversion. Keep the original or allow conversion.".into());
+        }
+        if r.uncapped {
+            return search::without_target(image, self.format, r, recipe.lossless, cancel);
         }
         if recipe.lossless
             || (near
@@ -328,11 +337,15 @@ impl Source {
         let request = recipe.request;
         let (w, h) = plan.bounds;
         check(cancel)?;
-        if result.bytes.len() >= request.ceiling || result.bytes.is_empty() {
+        if result.bytes.len() > limits::ENCODED_MAX {
+            return Err(limits::OUTPUT_ERROR.into());
+        }
+        if !request.accepts(result.bytes.len()) {
             return Err("Output did not pass the size check.".into());
         }
         let _time = span(Phase::Proof);
-        let (decoded, format) = Pixels::decode_output(&result.bytes, request.ceiling, cancel)?;
+        let (decoded, format) =
+            Pixels::decode_output(&result.bytes, request.byte_target(), cancel)?;
         if format != result.format
             || request.format.is_some_and(|f| f != format)
             || decoded.dims() != result.dims

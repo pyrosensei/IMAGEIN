@@ -41,7 +41,63 @@ struct Search<'a> {
     min: u32,
 }
 
+/// One encode of the requested grid. Never run rate control or a palette
+/// reduction for a plain edit. Reuse and JPEG repacking are handled earlier.
+pub(crate) fn without_target(
+    image: &Pixels,
+    source: Format,
+    r: Request,
+    lossless: bool,
+    cancel: &AtomicBool,
+) -> Result<Candidate, String> {
+    check(cancel)?;
+    let format = r.format.unwrap_or(match source {
+        Format::Jpg if image.alpha || lossless => {
+            if r.quality.is_some() {
+                Format::WebP
+            } else {
+                Format::Png
+            }
+        }
+        Format::Png if r.quality.is_some() => Format::WebP,
+        f => f,
+    });
+    let white;
+    let image = if format == Format::Jpg && image.alpha && r.white {
+        white = image.on_white();
+        &white
+    } else {
+        image
+    };
+    let (setting, bytes) = match format {
+        Format::Png => {
+            let bytes = codecs::png_full(image, crate::limits::ENCODED_MAX + 1, cancel)?
+                .ok_or(crate::limits::OUTPUT_ERROR)?;
+            (Encoding::Lossless, bytes)
+        }
+        Format::Jpg => {
+            if lossless {
+                return Err(
+                    "This JPEG cannot preserve every source pixel. Choose PNG or WebP.".into(),
+                );
+            }
+            let q = r.quality.unwrap_or(95);
+            let bytes = codecs::jpeg(image, q, score::graphic(image), true, false, cancel)?;
+            (Encoding::Quality(q), bytes)
+        }
+        Format::WebP => {
+            let photo = !image.alpha && !score::graphic(image);
+            let q = r.quality.or_else(|| (photo && !lossless).then_some(92));
+            let bytes = codecs::webp(image, q, 100, photo, cancel)?;
+            (q.map_or(Encoding::Lossless, Encoding::Quality), bytes)
+        }
+    };
+    check(cancel)?;
+    Ok(Candidate::new(image, format, setting, bytes))
+}
+
 pub fn fit(src: &Pixels, r: Request, edge: u32, cancel: &AtomicBool) -> Result<Candidate, String> {
+    debug_assert!(!r.uncapped);
     let white;
     let source = if src.alpha && r.format == Some(Format::Jpg) && r.white {
         white = src.on_white();

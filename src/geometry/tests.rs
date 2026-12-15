@@ -484,7 +484,9 @@ fn partial_alpha_stays_partial_after_sixteen_bit_conversion() {
                 saved
                     .pixels
                     .data
-                    .chunks_exact(4)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
                     .take(7)
                     .map(|p| p[3])
                     .collect::<Vec<_>>(),

@@ -23,7 +23,7 @@ fn absolute(path: &Path) -> PathBuf {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     if args.len() < 2 {
-        return Err("evaluate NEW-DIR (--suite | FILE) [auto,jpg,webp,png] [50,100,137,200,500] [--keep] [--fresh] [--white] [--resize-png] [--q=80] [--lossless] [--crop=X,Y,W,H] [--exact=WxH] [--pad=white|transparent|RRGGBB]".into());
+        return Err("evaluate NEW-DIR (--suite | FILE) [auto,jpg,webp,png] [50,100,137,200,500|none] [--keep] [--fresh] [--white] [--resize-png] [--q=80] [--lossless] [--crop=X,Y,W,H] [--exact=WxH] [--pad=white|transparent|RRGGBB]".into());
     }
     let dir = absolute(args[0].as_ref());
     let suite = args[1] == "--suite";
@@ -116,7 +116,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .copied()
         .unwrap_or(if suite { "50,100,137,200,500" } else { "200" })
         .split(',')
-        .map(|s| parse_limit(s, Unit::Kb))
+        .map(|s| {
+            if s.eq_ignore_ascii_case("none") {
+                Ok(None)
+            } else {
+                parse_limit(s, Unit::Kb).map(Some)
+            }
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let quality = flags
         .iter()
@@ -167,9 +173,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "webp" => Some(Format::WebP),
                 _ => return Err("unknown format".into()),
             };
-            for &ceiling in &limits {
+            for &target in &limits {
                 let request = Request {
-                    ceiling,
+                    ceiling: target.unwrap_or_default(),
+                    uncapped: target.is_none(),
                     format,
                     quality,
                     max_width,
@@ -181,7 +188,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 metrics::reset();
                 let start = Instant::now();
-                let kb = ceiling as f64 / 1000.;
+                let kb =
+                    target.map_or_else(|| "none".to_owned(), |n| (n as f64 / 1000.).to_string());
                 let recipe = Recipe {
                     request,
                     geometry,
@@ -250,7 +258,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     assert_eq!(copy.identity().digest(), before);
                     before
                 };
-                assert!(proof.size < ceiling);
+                assert_eq!(proof.request.byte_target(), target);
+                assert!(target.is_none_or(|n| proof.size < n));
                 assert_eq!(fs::metadata(&out)?.len(), proof.size as u64);
                 assert!(proof.format.matches(&out));
                 assert!(photo.unchanged());

@@ -37,9 +37,23 @@ fn proof_checks_the_resized_alpha_for_both_lossy_and_lossless_exports() {
         let (w, h) = out.pixels.dims();
         assert_eq!(w, 117);
         let resized = p.pixels.resized(w, h, None).unwrap();
-        let expected: Vec<_> = resized.data.chunks_exact(4).map(|px| px[3]).collect();
+        let expected: Vec<_> = resized
+            .data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|px| px[3])
+            .collect();
         assert!(out.pixels.alpha);
-        assert!(out.pixels.data.chunks_exact(4).map(|px| px[3]).eq(expected));
+        assert!(
+            out.pixels
+                .data
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|px| px[3])
+                .eq(expected)
+        );
         // Simulate a bad encoder returning an opaque frame instead of
         // preserving the alpha from the exact scaled input.
         let mut bad = search::Candidate::new(
@@ -143,7 +157,7 @@ fn colored_edge_metric_sees_both_axes_and_ignores_row_wrap() {
     let plain = Pixels::packed(160, 160, false, [255, 0, 0].repeat(160 * 160));
     for across in [false, true] {
         let mut pixels = plain.data.clone();
-        for (i, pixel) in pixels.chunks_exact_mut(3).enumerate() {
+        for (i, pixel) in pixels.as_chunks_mut::<3>().0.iter_mut().enumerate() {
             if if across { i / 160 == 71 } else { i % 160 == 71 } {
                 pixel.copy_from_slice(&[0, 0, 255]);
             }
@@ -990,4 +1004,176 @@ fn successful_replacement_keeps_its_recovery_path_until_reopen() {
     assert!(s.recovery.is_none());
     wait(&mut s, &rx);
     assert_eq!(s.stage, Stage::Ready);
+}
+
+fn no_target() -> Request {
+    Request {
+        uncapped: true,
+        ceiling: 0,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn uncapped_noop_and_large_geometry_keep_source_format_and_verify() {
+    let dir = test_dir("no-budget");
+    let path = dir.join("source.png");
+    let mut seed = 7u32;
+    image::RgbImage::from_fn(700, 500, |_, _| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        image::Rgb([seed as u8, (seed >> 8) as u8, (seed >> 16) as u8])
+    })
+    .save(&path)
+    .unwrap();
+    let p = Photo::open(&path).unwrap();
+    assert!(fit(&p, no_target()).original);
+    let running = AtomicBool::new(false);
+    let recipe = Request {
+        max_width: Some(560),
+        max_height: Some(420),
+        ..no_target()
+    };
+    let prepared = p.identity().prepare(recipe.into(), &running).unwrap();
+    let copy = prepared.proof;
+    assert_eq!(copy.format, Format::Png);
+    assert_eq!(copy.pixels.dims(), (560, 400));
+    assert!(copy.size > 200_000);
+    assert_eq!(copy.request.byte_target(), None);
+    let saved = copy.save(&p, None).unwrap();
+    assert_eq!(saved, dir.join("source-edited.png"));
+    copy.verify_saved(&saved, &running).unwrap();
+    assert_eq!(
+        Photo::open(&saved).unwrap().pixels.digest(),
+        copy.decoded_digest()
+    );
+    assert_eq!(
+        copy.save(&p, None).unwrap(),
+        dir.join("source-edited (2).png")
+    );
+    assert!(p.unchanged());
+    assert!(p.fit(recipe, &AtomicBool::new(true)).is_err());
+}
+
+#[test]
+fn uncapped_conversion_respects_quality_transparency_and_explicit_geometry() {
+    let dir = test_dir("no-budget-alpha");
+    let p = alpha(&dir);
+    let running = AtomicBool::new(false);
+    let jpg = Request {
+        format: Some(Format::Jpg),
+        ..no_target()
+    };
+    assert!(p.fit(jpg, &running).is_err());
+    let flat = fit(&p, Request { white: true, ..jpg });
+    assert!(flat.changes.flattened && !flat.pixels.alpha);
+    assert_eq!(flat.encoding, Encoding::Quality(95));
+    let jpeg = Photo::open(&flat.save(&p, None).unwrap()).unwrap();
+    let webp = fit(
+        &p,
+        Request {
+            quality: Some(83),
+            ..no_target()
+        },
+    );
+    assert_eq!(
+        (webp.format, webp.encoding),
+        (Format::WebP, Encoding::Quality(83))
+    );
+    assert_eq!(webp.pixels.alpha_digest(), p.pixels.alpha_digest());
+    let padded = Recipe {
+        request: no_target(),
+        geometry: Geometry {
+            crop: Some(Region {
+                x: 10,
+                y: 5,
+                width: 151,
+                height: 71,
+            }),
+            exact: Some(Exact {
+                width: 160,
+                height: 80,
+                padding: Some(Padding::Transparent),
+            }),
+        },
+        lossless: false,
+    };
+    let output = jpeg.fit_with(padded, &running).unwrap();
+    assert_eq!(output.format, Format::Png);
+    assert_eq!(output.pixels.dims(), (160, 80));
+    assert!(output.pixels.alpha && output.changes.padded && output.changes.selected_crop);
+    let small = fit(
+        &jpeg,
+        Request {
+            max_width: Some(120),
+            quality: Some(87),
+            ..no_target()
+        },
+    );
+    assert_eq!(
+        (small.format, small.encoding),
+        (Format::Jpg, Encoding::Quality(87))
+    );
+    assert_eq!(small.pixels.dims(), (120, 36));
+    assert!(p.unchanged() && jpeg.unchanged());
+}
+
+#[test]
+fn target_mode_is_bound_to_proof_and_replacement() {
+    let dir = test_dir("mode-switch");
+    let p = source(&dir);
+    let running = AtomicBool::new(false);
+    let mut proof = fit(
+        &p,
+        Request {
+            fresh: true,
+            ..no_target()
+        },
+    );
+    let consent = proof.confirm_replacement(&p).unwrap();
+    let saved = proof.save(&p, None).unwrap();
+    let capped = fit(
+        &p,
+        Request {
+            fresh: true,
+            ceiling: 2_000_000,
+            ..Default::default()
+        },
+    );
+    assert!(
+        capped
+            .save_as(&p, SaveIntent::Replace(consent), &running)
+            .is_err()
+    );
+    proof.request.uncapped = false;
+    proof.request.ceiling = 2_000_000;
+    proof.recipe.request = proof.request;
+    assert!(proof.verify_saved(&saved, &running).is_err());
+    assert!(proof.save(&p, None).is_err());
+    assert!(p.unchanged());
+    assert!(no_target().accepts(limits::ENCODED_MAX));
+    assert!(!no_target().accepts(limits::ENCODED_MAX + 1));
+    assert!(!Request::default().accepts(200_000));
+    assert!(Request::default().accepts(199_999));
+}
+
+#[test]
+fn changing_byte_target_drops_previous_result_and_queued_save() {
+    let dir = test_dir("mode-draft");
+    let p = source(&dir);
+    let (tx, rx) = mpsc::channel();
+    let mut s = Session::new(move || tx.send(()).unwrap());
+    s.open(Ok(p.path.clone()));
+    s.save(None);
+    s.edit(Ok(no_target()));
+    assert!(!s.queued());
+    wait(&mut s, &rx);
+    assert!(s.proof.as_ref().unwrap().original);
+    s.edit(Ok(Request::default()));
+    assert!(s.proof.is_none());
+    s.begin();
+    wait(&mut s, &rx);
+    assert!(!s.proof.as_ref().unwrap().original);
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
 }

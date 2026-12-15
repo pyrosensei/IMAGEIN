@@ -114,10 +114,17 @@ impl Pixels {
     /// the larger decimal export ceiling to allocate from an input path.
     pub(crate) fn decode_output(
         data: &[u8],
-        ceiling: usize,
+        target: impl Into<Option<usize>>,
         cancel: &std::sync::atomic::AtomicBool,
     ) -> Result<(Self, Format), String> {
-        if data.is_empty() || data.len() >= ceiling || ceiling > crate::limits::OUTPUT_CEILING_MAX {
+        if data.len() > crate::limits::ENCODED_MAX {
+            return Err(crate::limits::OUTPUT_ERROR.into());
+        }
+        if data.is_empty()
+            || target
+                .into()
+                .is_some_and(|n| data.len() >= n || n > crate::limits::OUTPUT_CEILING_MAX)
+        {
             return Err("Output did not pass the size check.".into());
         }
         Self::decode_frame(data, cancel)

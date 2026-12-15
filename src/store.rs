@@ -274,11 +274,11 @@ impl<P> Proof<P> {
         } else {
             format!(" ({number})")
         };
-        format!(
-            "{stem}-under-{}{suffix}.{}",
-            filename_limit(self.request.ceiling),
-            self.format.ext()
-        )
+        let tag = match self.request.byte_target() {
+            Some(n) => format!("under-{}", filename_limit(n)),
+            None => "edited".to_owned(),
+        };
+        format!("{stem}-{tag}{suffix}.{}", self.format.ext())
     }
     /// Check a committed copy by pathname using the very same bytes that
     /// were proved. This can verify an export above the input-size guard.
@@ -286,6 +286,7 @@ impl<P> Proof<P> {
         check(cancel)?;
         if self.original
             || !self.format.matches(path)
+            || self.recipe != self.verified_recipe
             || self.request != self.verified_recipe.request
         {
             return Err("Choose this proof's exported copy.".into());
@@ -304,7 +305,7 @@ impl<P> Proof<P> {
         let len = self.bytes.len();
         if len == 0
             || len != self.size
-            || len >= self.request.ceiling
+            || !self.request.accepts(len)
             || file.metadata().map_err(|_| err)?.len() != len as u64
         {
             return Err(err.into());
@@ -324,7 +325,8 @@ impl<P> Proof<P> {
         }
         // The locked file and this immutable buffer have just compared
         // equal, including EOF. Do not allocate a second encoded image.
-        let (pixels, format) = Pixels::decode_output(&self.bytes, self.request.ceiling, cancel)?;
+        let (pixels, format) =
+            Pixels::decode_output(&self.bytes, self.request.byte_target(), cancel)?;
         check(cancel)?;
         if format != self.format || pixels.digest() != self.pixel_hash {
             return Err(err.into());
@@ -339,7 +341,7 @@ impl<P> Proof<P> {
             || self.original != self.bytes.is_empty()
             || (self.original
                 && (self.size != source.size
-                    || self.size >= self.request.ceiling
+                    || !self.request.accepts(self.size)
                     || self.format != source.format
                     || !self.format.matches(&source.path)
                     || self.encoding != crate::Encoding::Original))
@@ -406,7 +408,7 @@ impl<P> Proof<P> {
             });
         }
         if self.bytes.is_empty()
-            || self.bytes.len() >= self.request.ceiling
+            || !self.request.accepts(self.bytes.len())
             || self.size != self.bytes.len()
         {
             return Err("Size check failed.".into());

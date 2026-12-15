@@ -157,7 +157,13 @@ impl Recipe {
         if self.lossless && (r.quality.is_some() || plan.edited || plan.bounds != (w, h)) {
             return Err("Preserving all pixels requires the original dimensions and no crop or quality setting.".into());
         }
-        plan.fixed |= self.lossless;
+        // A geometry-only export must render the final grid here. The
+        // budgeted search normally performs the final fit-within reduction.
+        if r.uncapped && g.exact.is_none() && fit != (sw, sh) {
+            plan.content = fit;
+            plan.edited = true;
+        }
+        plan.fixed |= self.lossless || r.uncapped;
         Ok(plan)
     }
 }
