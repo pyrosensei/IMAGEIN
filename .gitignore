@@ -2,4 +2,5 @@
 /target/
 /dist/
 /.lab/
+/tmp/pdfs/
 /local.ps1
