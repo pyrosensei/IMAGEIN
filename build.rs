@@ -70,12 +70,20 @@ fn main() {
         return;
     }
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    fs::write(out.join("IMAGEIN.ico"), icon(&[16, 24, 32, 48, 64, 128])).unwrap();
+    fs::write(
+        out.join("IMAGEIN.ico"),
+        icon(&[
+            16, 20, 24, 28, 30, 32, 36, 40, 44, 48, 60, 64, 72, 80, 96, 128, 256,
+        ]),
+    )
+    .unwrap();
     let manifest = if env::var("IMAGEIN_MODERN").as_deref() == Ok("1") {
         assert_eq!(env::var("TARGET").unwrap(), "x86_64-pc-windows-gnu");
         println!("cargo:rerun-if-changed=modern/IMAGEIN.manifest");
         fs::copy("modern/IMAGEIN.manifest", out.join("IMAGEIN.manifest")).unwrap();
-        for size in [44, 50, 150] {
+        for size in [
+            16, 20, 24, 28, 30, 32, 36, 40, 44, 48, 50, 60, 64, 72, 80, 88, 96, 128, 150, 176, 256,
+        ] {
             fs::write(out.join(format!("logo-{size}.ico")), icon(&[size])).unwrap();
         }
         "1 24 \"IMAGEIN.manifest\"\n"

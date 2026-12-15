@@ -176,15 +176,6 @@ impl App {
                 r.h,
                 SWP_NOZORDER | SWP_NOACTIVATE,
             );
-            SetWindowTextW(
-                self.hwnd,
-                wide(if self.quick {
-                    "Resize with IMAGEIN"
-                } else {
-                    "IMAGEIN"
-                })
-                .as_ptr(),
-            );
         }
     }
     pub(crate) fn color_title(&self) {
@@ -539,6 +530,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 return 0;
             }
             WM_DPICHANGED => {
+                apply_icons(hwnd, (w & 0xffff) as u32);
                 update(App::editor_up);
                 let r = from_win(*(l as *const RECT));
                 SetWindowPos(
@@ -696,30 +688,65 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         DefWindowProcW(hwnd, msg, w, l)
     }
 }
+// Keep the package's own shell identity. Supply native handles as well,
+// including exact small/large sizes for the current monitor. LR_SHARED
+// handles belong to Windows and can remain attached to the window class.
+fn window_icon(dpi: u32, small: bool) -> HICON {
+    unsafe {
+        let module = GetModuleHandleW(null());
+        let name = 101usize as *const u16;
+        let (x, y) = if small {
+            (SM_CXSMICON, SM_CYSMICON)
+        } else {
+            (SM_CXICON, SM_CYICON)
+        };
+        let h = LoadImageW(
+            module,
+            name,
+            IMAGE_ICON,
+            GetSystemMetricsForDpi(x, dpi),
+            GetSystemMetricsForDpi(y, dpi),
+            LR_SHARED,
+        );
+        if h.is_null() {
+            LoadIconW(module, name)
+        } else {
+            h
+        }
+    }
+}
+fn apply_icons(hwnd: HWND, dpi: u32) {
+    for (kind, small) in [(ICON_BIG, false), (ICON_SMALL, true)] {
+        let h = window_icon(dpi, small);
+        if !h.is_null() {
+            unsafe {
+                SendMessageW(hwnd, WM_SETICON, kind as usize, h as isize);
+            }
+        }
+    }
+}
 pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool) {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let initialized = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0;
         let class = wide("IMAGEINWindow.2");
         let instance = GetModuleHandleW(null());
-        let wc = WNDCLASSW {
+        let wc = WNDCLASSEXW {
+            cbSize: size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(procedure),
             hInstance: instance,
             lpszClassName: class.as_ptr(),
             hCursor: LoadCursorW(null_mut(), IDC_ARROW),
-            hIcon: LoadIconW(instance, 101usize as *const u16),
+            hIcon: window_icon(GetDpiForSystem(), false),
+            hIconSm: window_icon(GetDpiForSystem(), true),
             style: CS_HREDRAW | CS_VREDRAW,
             ..Default::default()
         };
-        if RegisterClassW(&wc) == 0 {
+        if RegisterClassExW(&wc) == 0 {
             return;
         }
         let r = desired(quick, cursor_monitor(), None);
-        let title = wide(if quick {
-            "Resize with IMAGEIN"
-        } else {
-            "IMAGEIN"
-        });
+        let title = wide("IMAGEIN");
         let hwnd = CreateWindowExW(
             EX_STYLE,
             class.as_ptr(),
@@ -737,6 +764,7 @@ pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool) {
         if hwnd.is_null() {
             return;
         }
+        apply_icons(hwnd, GetDpiForWindow(hwnd));
         let mut app = App::new(hwnd, quick);
         app.scale = GetDpiForWindow(hwnd).max(96) as f32 / 96.;
         app.color_title();
