@@ -187,6 +187,10 @@ The GitHub build checks for releases using a short-lived [WinHTTP worker](src/up
 - **Updates.** Normal full-editor launches, including `--portable`, may contact the [GitHub Releases API](https://api.github.com/repos/pyrosensei/IMAGEIN/releases) over HTTPS. GitHub sees the connection IP and a fixed app name. The request includes no picture, path or user identifier. The tray, sign-in and right-click launches skip automatic checks. Compact can show a cached notice or **Check for updates…**.
 - **Your choice.** Turn off **Updates → Check automatically once a day** to persist that preference. A manual check can still contact GitHub. `--offline` disables both for the session. **View release on GitHub** opens the [official releases page](https://github.com/pyrosensei/IMAGEIN/releases). You choose what to download. IMAGEIN never runs an installer or updates itself.
 
+**What if I’m offline when a release comes out?** You can still edit and save pictures. IMAGEIN can show a newer version it found earlier, but it needs a connection to discover a new [GitHub release](https://github.com/pyrosensei/IMAGEIN/releases). Pushing a commit alone does not trigger a notice.
+
+Reconnecting does not start a check. To check right away, choose **Updates → Check for updates** in the full editor or **Check for updates…** in Compact. If you started with `--offline`, reopen without that flag first. Otherwise, with automatic checks enabled, the next full-editor launch at least 24 hours after the last attempt can check again. A failed attempt counts toward that interval.
+
 <details>
 <summary><strong>Update, move, reset or remove the standalone app</strong></summary>
 
@@ -230,7 +234,7 @@ Use `jpg`, `png` or `webp` in place of `auto` for a required format. `--keep` pr
 
 ## Demo
 
-**20 seconds in IMAGEIN 0.3.2** &nbsp; · &nbsp; Windows x64 &nbsp; · &nbsp; [Play GIF](docs/media/demo.gif) &nbsp; · &nbsp; [Still preview](docs/media/editor-dark.png) &nbsp; · &nbsp; [Open the saved file](docs/media/field-school-35kb.webp)
+**22 seconds in IMAGEIN 0.3.2** &nbsp; · &nbsp; Windows x64 &nbsp; · &nbsp; [Play GIF](docs/media/demo.gif) &nbsp; · &nbsp; [Still preview](docs/media/editor-dark.png) &nbsp; · &nbsp; [Open the saved file](docs/media/field-school-35kb.webp)
 
 Watch the 50 KB preset produce a 47,928-byte preview. Changing the limit to **35 KB** brings it down to **34,144 bytes**. The recording compares the small print at 100%, pans across the reference code and saves a separate WebP. The original PNG’s SHA-256 stayed unchanged.
 
