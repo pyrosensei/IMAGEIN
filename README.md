@@ -1,5 +1,7 @@
 # Fits
 
+**Development status** · The [0.3 backend](docs/ENGINE-0.3.md) can be built and tested separately. The following desktop walkthrough describes the existing 0.1 preview. Its download has not changed. The new controls and desktop release are pending a joint UI review.
+
 Make a JPEG copy below an upload limit. Drop a picture, type the maximum in KB, inspect the result and save a new file. Runs locally on Windows x64.
 
 **0.1.0 preview** · Working name · Unsigned · Owner and project license pending · No public release yet
@@ -29,7 +31,21 @@ Make a JPEG copy below an upload limit. Drop a picture, type the maximum in KB, 
 
 **Appearance** offers Light, Dark, Dawn and four accents. There is no idle animation. Use Tab and Shift+Tab to move focus, Enter or Space to activate buttons, and Ctrl+Q or the window close button to quit. Closing during a write may require another close after verification.
 
-## Run, build and remove
+## Build the current backend
+
+From the development checkout in PowerShell, use the configured GNU x64 Rust and LLVM-MinGW toolchain. On this PC run `. .\local.ps1` first. A new checkout needs the prerequisites in the [backend guide](docs/ENGINE-0.3.md#run-it). Use an unused name for the output folder.
+
+~~~powershell
+cargo test --release --locked --lib
+cargo build --release --locked --lib --examples
+.\target\release\examples\evaluate.exe .\pass-demo '.\docs\Field School.png' auto 200
+~~~
+
+The evaluator writes the verified copy and CSV reports to the requested folder. It installs no service or Explorer entry. To remove it, delete the example binary and any test copies you no longer need. The [0.3 measurement report](docs/ENGINE-0.3.md) covers limitations and the reproducible comparisons.
+
+## Run, build and remove the archived 0.1 preview
+
+The following commands apply to the 0.1 source archive. The current checkout is undergoing a backend upgrade.
 
 Extract the portable Windows x64 ZIP and double-click `Fits.exe`. A working OpenGL graphics driver is required. No Rust installation is needed to run it. You can also pass one path, for example `.\Fits.exe "C:\Photos\campus.jpg"`.
 
