@@ -15,12 +15,15 @@ $index=foreach($line in $entries){
         $files=@($files)+@(Get-Item -LiteralPath "$($folder.FullName)\vendor\COPYING","$($folder.FullName)\vendor\PATENTS")
     }
     if(!$files){
-        # Three published crates declare SPDX licenses without a bundled
+        # Some published crates declare licenses without a bundled
         # license file. Reference the complete standard text in this bundle.
         if($name -eq "clipboard-win" -and $lic -eq "BSL-1.0"){
             $standard=(Get-Item "$root\registry\src\*\error-code-3.4.0\LICENSE"|Select-Object -First 1)
         }elseif($name -in @("enough","quantette") -and $lic -eq "MIT OR Apache-2.0"){
             $standard=(Get-Item "$root\registry\src\*\image-0.25.*\LICENSE-APACHE"|Select-Object -First 1)
+        }elseif($name -in @("winapi-x86_64-pc-windows-gnu","winapi-i686-pc-windows-gnu") -and $lic -eq "MIT/Apache-2.0"){
+            # These import libraries belong to winapi-rs and share its notices.
+            $standard=(Get-Item "$root\registry\src\*\winapi-0.3.9\LICENSE-APACHE"|Select-Object -First 1)
         }else{throw "Missing notice for $name"}
         $contents=(Get-Content -LiteralPath $standard.FullName -Raw).Trim()
         $notices[$contents]+=" $name-$ver (standard license text)"
