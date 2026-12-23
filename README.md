@@ -6,7 +6,7 @@
 
 **Fit an image under your upload limit. Check the details before you save.**
 
-[**Download EXE ↓**](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN.exe) &nbsp; · &nbsp; [**Download ZIP ↓**](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN-0.3.2-windows-x64.zip) &nbsp; · &nbsp; [IMAGEIN 0.3.2 release](https://github.com/pyrosensei/IMAGEIN/releases/tag/v0.3.2)
+[**Download EXE ↓**](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.3/IMAGEIN.exe) &nbsp; · &nbsp; [**Download ZIP ↓**](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.3/IMAGEIN-0.3.3-windows-x64.zip) &nbsp; · &nbsp; [IMAGEIN 0.3.3 release](https://github.com/pyrosensei/IMAGEIN/releases/tag/v0.3.3)
 
 <sub>Windows x64 &nbsp; / &nbsp; Rust &nbsp; / &nbsp; MIT</sub>
 
@@ -21,7 +21,7 @@
 
 <p align="center">
   <a href="docs/Field%20School.png">Original PNG</a> &nbsp; 333,672 bytes &nbsp; → &nbsp; <a href="docs/media/field-school-35kb.webp">Saved WebP</a> &nbsp; 34,144 bytes<br>
-  <sub>Same 1,024 × 656 dimensions. About 90% fewer bytes. Actual output from IMAGEIN 0.3.2.</sub>
+  <sub>Same 1,024 × 656 dimensions. About 90% fewer bytes. The sample file was saved in 0.3.2. The redesigned editor shows the same result.</sub>
 </p>
 
 ## Your form says “under 35 KB”
@@ -34,14 +34,27 @@ Drop in a photo, scanned signature or screenshot. Enter **35** in **Maximum size
 
 IMAGEIN checks the file and the constraints you entered. Only the receiving site can confirm acceptance.
 
+<details>
+<summary><strong>See Compact and compare the small print at 100%</strong></summary>
+
+<p align="center">
+  <img src="docs/media/compact.png" width="420" alt="Compact shows all four formats, the byte limit and the measured output above Save beside original.">
+</p>
+
+Choose **Inspect → Compare → 100%**. Look at the thin lines in the barcode and the reference number. Drag the image to move both views together.
+
+![Original on the left and the 35 KB WebP on the right, aligned at actual size in IMAGEIN.](docs/media/compare.png)
+
+</details>
+
 ## Get started
 
-Choose one download for **Windows x64**. Both contain the same unsigned executable. Windows may show a publisher warning. [Check the SHA-256 hashes](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/SHA256SUMS.txt) before opening it.
+Choose one download for **Windows x64**. Both contain the same unsigned executable. Windows may show a publisher warning. [Check the SHA-256 hashes](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.3/SHA256SUMS.txt) before opening it.
 
-- **[IMAGEIN.exe](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN.exe)** — Save the standalone app in a folder you plan to keep and double-click it. No installation required.
-- **[Windows ZIP](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.2/IMAGEIN-0.3.2-windows-x64.zip)** — Extract the folder and open `IMAGEIN.exe`. This includes setup instructions, the [MIT license](LICENSE) and [third-party notices](THIRD-PARTY.txt). Keep the license and notices with the app when redistributing it.
+- **[IMAGEIN.exe](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.3/IMAGEIN.exe)** — Save the standalone app in a folder you plan to keep and double-click it. No installation required.
+- **[Windows ZIP](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.3/IMAGEIN-0.3.3-windows-x64.zip)** — Extract the folder and open `IMAGEIN.exe`. This includes setup instructions, the [MIT license](LICENSE) and [third-party notices](THIRD-PARTY.txt). Keep the license and notices with the app when redistributing it.
 
-The [0.3.2 release](https://github.com/pyrosensei/IMAGEIN/releases/tag/v0.3.2) keeps the original archives. Their setup notes still say “preview.” The app checks the **preview update channel**, which includes newer prereleases as well as full releases.
+The [0.3.3 release](https://github.com/pyrosensei/IMAGEIN/releases/tag/v0.3.3) checks for **stable releases only**. The older 0.3.2 executable also checks for previews. [Download the 0.3.3 source ZIP](https://github.com/pyrosensei/IMAGEIN/releases/download/v0.3.3/IMAGEIN-0.3.3-source.zip) to build it yourself.
 
 > [!IMPORTANT]
 > The first normal launch starts a tray icon and enables **Start with Windows** for your account. Uncheck it from the tray menu to opt out. Only the tray opens at sign-in. The full editor checks GitHub for updates at most once a day. **Images stay on your PC.**
@@ -101,11 +114,12 @@ The ordinary search usually stops at a 256 px long edge. If offered, **Thumbnail
 | --- | --- |
 | Open an image / focus the maximum | <kbd>Ctrl</kbd> + <kbd>O</kbd> / <kbd>Ctrl</kbd> + <kbd>L</kbd> |
 | Fit the preview / inspect at 100% | <kbd>Ctrl</kbd> + <kbd>0</kbd> / <kbd>Ctrl</kbd> + <kbd>1</kbd> |
-| Pan at actual size outside a text field | Arrow keys |
+| Move between presets or formats, then apply | Left / Right, then Enter or Space |
+| Pan at actual size with the preview active | Arrow keys |
 | Save a ready result / choose another location | <kbd>Ctrl</kbd> + <kbd>S</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> |
 | Close this editor | <kbd>Ctrl</kbd> + <kbd>Q</kbd> |
 
-**Appearance** offers Light, Dark and Dawn with Iris, Jade, Berry or Clay accents. Choose **Inspect → Appearance** from Compact. Dawn uses a gradient in the full editor and a light surface in Compact. Each choice is saved immediately for this Windows user. Future windows share it, including portable and Explorer sessions. Existing windows keep their current appearance.
+[**Appearance**](docs/media/appearance.png) offers Light, Dark and Dawn with Iris, Jade, Berry or Clay accents. Choose **Inspect → Appearance** from Compact. Dawn uses a gradient in the full editor and a light surface in Compact. Each choice is saved immediately for this Windows user. Future windows share it, including portable and Explorer sessions. Existing windows keep their current appearance.
 
 </details>
 
@@ -131,7 +145,7 @@ Each editor has one active image job, one pending request and one answer slot. T
 
 A [thumbnail](src/thumbnail.rs) can use Windows Imaging Component for JPEG, scaled WebP decoding or a full decode. The preview keeps a small image with a maximum edge of 384 pixels. At 100%, the worker can decode the full input again, retaining up to 2.4 million visible detail pixels across both views. The two sides are decoded separately. This reduces idle memory at the cost of extra work when panning.
 
-In an [earlier Windows recording](docs/DESKTOP.md#measurements), Compact used 25.1 MiB before editing and the editor peaked at 47.5 MiB on that sample. A separate tray run measured 11.7 MiB. Larger pictures can need substantially more memory.
+In [tests of the redesigned editor](docs/DESKTOP.md#timing-on-this-pc), an empty Inspect window used 28 MiB of working memory. Editing the sample pass and zooming peaked at 36 MiB. A separate format test peaked at 50.2 MiB. An [earlier tray test](docs/DESKTOP.md#measurements) measured 11.7 MiB. Larger pictures can need substantially more memory.
 
 </details>
 
@@ -191,12 +205,12 @@ The GitHub build checks for releases using a short-lived [WinHTTP worker](src/de
 
 **No account or analytics.** IMAGEIN processes files locally. A reused original retains its metadata, which can include GPS. New encodes may omit metadata or color profiles and convert 16-bit samples to 8-bit. IMAGEIN does not perform ICC color conversion.
 
-- **Updates.** Normal full-editor launches, including `--portable`, may contact the [GitHub Releases API](https://api.github.com/repos/pyrosensei/IMAGEIN/releases) over HTTPS. GitHub sees the connection IP and a fixed app name. The request includes no picture, path or user identifier. The tray, sign-in and right-click launches skip automatic checks. Compact can show a cached notice or **Check for updates…**.
+- **Updates.** Normal full-editor launches, including `--portable`, may contact the [GitHub Releases API](https://api.github.com/repos/pyrosensei/IMAGEIN/releases) over HTTPS. GitHub sees the connection IP and a fixed app name. The request includes no picture, path or user identifier. The tray, sign-in and right-click launches skip automatic checks. Compact can show a cached notice. Both layouts have an **Updates** button at the top.
 - **Your choice.** Turn off **Updates → Check automatically once a day** to persist that preference. A manual check can still contact GitHub. `--offline` disables both for the session. **View release on GitHub** opens the [official releases page](https://github.com/pyrosensei/IMAGEIN/releases). You choose what to download. IMAGEIN never runs an installer or updates itself.
 
 **What if I’m offline when a release comes out?** You can still edit and save pictures. IMAGEIN can show a newer version it found earlier, but it needs a connection to discover a new [GitHub release](https://github.com/pyrosensei/IMAGEIN/releases). Pushing a commit alone does not trigger a notice.
 
-Reconnecting does not start a check. To check right away, choose **Updates → Check for updates** in the full editor or **Check for updates…** in Compact. If you started with `--offline`, reopen without that flag first. Otherwise, with automatic checks enabled, the next full-editor launch at least 24 hours after the last attempt can check again. A failed attempt counts toward that interval.
+Reconnecting does not start a check. To check right away, choose **Updates → Check for updates** in either layout. If you started with `--offline`, reopen without that flag first. Otherwise, with automatic checks enabled, the next full-editor launch at least 24 hours after the last attempt can check again. A failed attempt counts toward that interval.
 
 <details>
 <summary><strong>Update, move, reset or remove the standalone app</strong></summary>
@@ -223,20 +237,21 @@ After closing the app, removing `%LOCALAPPDATA%\IMAGEIN\Appearance` resets the t
 | Understand Windows 11 right-click support | [Explorer command](explorer/) · [Package identity](modern/) |
 | Reproduce a result or measure quality | [Command-line examples](examples/) · [QA scripts](tools/qa/) · [Benchmark data](docs/benchmarks/) |
 | Prepare a release | [Packaging tools](tools/PACKAGING.md) · [Release checklist](docs/RELEASE.md) |
-| Compare the original designs with the current app | [Historical notes](docs/archive/) · [Current screenshots and demo](docs/media/) |
+| Compare the original designs with the current app | [Historical notes](docs/archive/) · [Screenshots and earlier demo](docs/media/) |
 
 </details>
 
 Use PowerShell 7, stable Rust for `x86_64-pc-windows-gnu` with Rust LLD, and LLVM-MinGW with its C compiler and `windres` on PATH. The tested toolchain used Rust 1.100.1. The [linker configuration](.cargo/config.toml) targets GNU x64. Run from the repository root.
 
 ```powershell
+$env:IMAGEIN_CHANNEL = 'stable'
 cargo fetch --locked
 cargo test --release --locked --offline --lib --bin IMAGEIN
 cargo build --release --locked --offline --bin IMAGEIN --examples
 .\target\release\IMAGEIN.exe --offline --portable '.\docs\Field School.png'
 ```
 
-The desktop executable is `target\release\IMAGEIN.exe`. Older development folders may also contain `fits.exe` from the project's former name, Fits. The Windows ZIP contains only `IMAGEIN.exe` and documentation.
+The channel setting matches the official 0.3.3 downloads. Omitting it in a clean shell builds with preview notices enabled. The desktop executable is `target\release\IMAGEIN.exe`. Older development folders may also contain `fits.exe` from the project's former name, Fits. The Windows ZIP contains only `IMAGEIN.exe` and documentation.
 
 ### Try the engine
 
@@ -255,9 +270,9 @@ Use `jpg`, `png` or `webp` in place of `auto` for a required format. `--keep` pr
 
 ## Demo
 
-**22 seconds in IMAGEIN 0.3.2** &nbsp; · &nbsp; Windows x64 &nbsp; · &nbsp; [Play GIF](docs/media/demo.gif) &nbsp; · &nbsp; [Still preview](docs/media/editor-dark.png) &nbsp; · &nbsp; [Open the saved file](docs/media/field-school-35kb.webp)
+**22 seconds in IMAGEIN 0.3.2** &nbsp; · &nbsp; Windows x64 &nbsp; · &nbsp; [Play GIF](docs/media/demo.gif) &nbsp; · &nbsp; [Current editor](docs/media/editor-dark.png) &nbsp; · &nbsp; [Open the saved file](docs/media/field-school-35kb.webp)
 
-Watch the 50 KB preset produce a 47,928-byte preview. Changing the limit to **35 KB** brings it down to **34,144 bytes**. The recording compares the small print at 100%, pans across the reference code and saves a separate WebP. The original PNG’s SHA-256 stayed unchanged.
+This recording shows the previous layout. In 0.3.3, choose Auto, JPG, PNG or WebP directly in the format row. Watch the 50 KB preset produce a 47,928-byte preview. Changing the limit to **35 KB** brings it down to **34,144 bytes**. The recording compares the small print at 100%, pans across the reference code and saves a separate WebP. The original PNG’s SHA-256 stayed unchanged.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/editor-dark.png">
