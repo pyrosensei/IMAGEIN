@@ -9,7 +9,7 @@ function Invoke-ImageinBuild {
     try {
         $env:IMAGEIN_STORE = if ($Store) { '1' } else { '0' }
         $env:IMAGEIN_MODERN = '0'
-        $env:IMAGEIN_CHANNEL = 'preview'
+        $env:IMAGEIN_CHANNEL = 'stable'
         $roots = @($HOME, $env:CARGO_HOME, $PWD.Path, $env:RUSTUP_HOME) |
             Where-Object { $_ } | Select-Object -Unique
         $options = @()

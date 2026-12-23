@@ -1,10 +1,10 @@
-# Building the Windows preview
+# Building the Windows release
 
 Use PowerShell 7 in the repository root. Follow the toolchain instructions in [README](../README.md). Fetch both locked Cargo graphs before working offline. The build scripts use the x64 GNU target and LLVM-MinGW. They remap local paths in Rust and native dependencies and check the resulting files for Windows user paths.
 
 ## GitHub download
 
-Run `./tools/package.ps1` from a clean, committed checkout. It tests and compiles the preview with the GitHub update checker. A fresh directory under `dist` contains the Windows ZIP, source archive from the same revision, SHA-256 checksums and unpacked files. Review the ZIP contents and verify the checksums before sharing. The script never creates a tag or publishes a release.
+Run `./tools/package.ps1` from a clean, committed checkout. It sets `IMAGEIN_CHANNEL=stable` for the public build so update checks skip prereleases. It tests and builds the Windows app. A fresh directory under `dist` contains the standalone EXE, Windows ZIP, source archive from the same revision, SHA-256 checksums and unpacked files. Review the ZIP contents and verify the checksums before sharing. The script never creates a tag or publishes a release.
 
 ## Full MSIX for Store testing
 

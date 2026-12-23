@@ -1,5 +1,5 @@
 #requires -Version 7.0
-# Run from the clean repository root. Stages a preview without publishing or tagging.
+# Run from the clean repository root. Stages a stable release without publishing or tagging.
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot/public-build.ps1"
 $changes = git status --porcelain --untracked-files=normal
@@ -25,11 +25,11 @@ $portable = Join-Path $stage "IMAGEIN-$version-windows-x64.zip"
 $source = Join-Path $stage "IMAGEIN-$version-source.zip"
 $readme = Join-Path $stage 'START-HERE.txt'
 @"
-IMAGEIN $version | Windows x64 preview | $commit
-https://github.com/pyrosensei/IMAGEIN/releases
+IMAGEIN $version | Windows x64 | $commit
+https://github.com/pyrosensei/IMAGEIN/releases/tag/v$version
 
 Extract this ZIP to a folder you want to keep. Launch IMAGEIN.exe.
-This preview is unsigned and Windows may display a warning.
+This executable is unsigned and Windows may display a publisher warning.
 
 On first normal launch IMAGEIN starts a tray icon and enables Start with
 Windows for your account. Uncheck Start with Windows in the tray menu
@@ -37,7 +37,7 @@ to opt out. Exit tray closes the tray for this session.
 
 For no tray or startup changes, run IMAGEIN.exe --portable
 For no network checks either, run IMAGEIN.exe --offline --portable
-The GitHub preview can check for new releases on launch, at most daily.
+The app checks GitHub for newer stable releases on launch, at most daily.
 GitHub receives ordinary connection information. Images stay on your PC.
 You can turn off automatic checks in IMAGEIN. Updates are installed manually.
 
