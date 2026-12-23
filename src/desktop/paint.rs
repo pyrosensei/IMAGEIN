@@ -335,11 +335,7 @@ pub struct Placement<'a> {
     pub roi: Option<Crop>,
 }
 fn view_budget(app: &App) -> f64 {
-    let sides = if app.compare && app.zoom != Zoom::Source {
-        2
-    } else {
-        1
-    };
+    let sides = if app.comparing() { 2 } else { 1 };
     f64::from(DISPLAY_PIXELS / sides)
 }
 impl Placement<'_> {

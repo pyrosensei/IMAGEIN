@@ -406,11 +406,8 @@ impl Scene {
         self.actions(app, rect(x, foot, width, 42), true);
         self.total = foot + footer;
     }
-    fn full(&mut self, app: &App, w: i32, h: i32) {
+    fn toolbar(&mut self, app: &App, w: i32, narrow: bool, photo: bool, pad: i32) {
         let p = app.palette();
-        let narrow = w < 762;
-        let pad = 16;
-        let photo = app.session.photo.is_some();
         self.panel(rect(0, 0, w, 57), p.paper, p.paper, 0);
         self.panel(rect(0, 56, w, 1), p.edge, p.edge, 0);
         self.draws
@@ -419,8 +416,19 @@ impl Scene {
         if photo {
             self.button(
                 OPEN,
-                rect(150, 11, if narrow { 76 } else { 135 }, 34),
-                if narrow { "Open…" } else { "Open image…" },
+                rect(
+                    150,
+                    11,
+                    if narrow {
+                        76
+                    } else if w < 790 {
+                        98
+                    } else {
+                        135
+                    },
+                    34,
+                ),
+                if w < 790 { "Open…" } else { "Open image…" },
                 Face::Regular,
             )
             .name = "Open image".into();
@@ -440,6 +448,13 @@ impl Scene {
         }
         self.button(APPEARANCE, appearance, "Appearance", Face::Tool);
         self.button(MODE, mode, "Compact", Face::Regular);
+    }
+    fn full(&mut self, app: &App, w: i32, h: i32) {
+        let p = app.palette();
+        let narrow = w < 762;
+        let pad = 16;
+        let photo = app.session.photo.is_some();
+        self.toolbar(app, w, narrow, photo, pad);
         let top = 71;
         let side_w = if narrow {
             w - 2 * pad
@@ -581,7 +596,7 @@ impl Scene {
         let footer = if narrow { 103 } else { 61 };
         let mat = rect(x, r.y + 63, w, r.h - 63 - footer);
         self.panel(mat, p.mat, p.mat, 10);
-        let show_two = app.compare && app.zoom != Zoom::Source && !app.session.awaiting_edit();
+        let show_two = app.comparing();
         let half = if show_two { mat.w / 2 } else { mat.w };
         let image = rect(mat.x + 8, mat.y + 33, half - 16, mat.h - 42);
         if show_two {
@@ -660,12 +675,20 @@ impl Scene {
         }
         let y = mat.bottom() + 12;
         let btn = if w < 342 { 83 } else { 109 };
-        self.select(
+        let compare = self.control(
             COMPARE,
             rect(x, y, btn, 36),
             "Compare",
-            app.compare && app.zoom != Zoom::Source,
+            if show_two {
+                Face::Selected
+            } else {
+                Face::Regular
+            },
+            !app.session.awaiting_edit(),
         );
+        if show_two {
+            compare.name = "Compare, selected".into()
+        }
         let zoom_w = (w - btn - 8).min(226);
         let zoom = rect(x + w - zoom_w, y, zoom_w, 36);
         if w > 470 {
@@ -1543,4 +1566,99 @@ pub fn number(n: usize) -> String {
 }
 pub fn max_for(bytes: usize, u: Unit) -> String {
     display_limit(bytes, u)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ptr::null_mut;
+
+    #[test]
+    fn compare_restores_the_second_pane_from_native_source() {
+        let mut app = App::new(null_mut(), false, true);
+        app.toggle_compare();
+        assert!(!app.comparing());
+        app.session.edit(Ok(imagein::Request::default()));
+        app.toggle_compare();
+        assert!(app.comparing());
+        app.zoom = Zoom::Source;
+        assert!(!app.comparing());
+        app.toggle_compare();
+        assert!(app.comparing() && app.zoom == Zoom::Copy);
+        app.toggle_compare();
+        assert!(!app.comparing());
+    }
+
+    #[test]
+    fn toolbar_leaves_room_for_open_after_loading_a_file() {
+        let app = App::new(null_mut(), false, true);
+        for width in 450..=810 {
+            let mut ui = Scene::default();
+            ui.toolbar(&app, width, width < 762, true, 16);
+            let open = ui.node(OPEN).unwrap().r;
+            for other in ui.nodes.iter().filter(|n| n.id != OPEN) {
+                assert!(
+                    open.right() + 6 <= other.r.x,
+                    "width {width}, target {}",
+                    other.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn editor_controls_keep_non_overlapping_targets_across_width_breakpoints() {
+        let mut app = App::new(null_mut(), false, true);
+        for w in [450, 454, 468, 506, 761, 762, 803, 804, 1050, 1370] {
+            for quick in [false, true] {
+                app.quick = quick;
+                for page in [
+                    Page::Main,
+                    Page::Appearance,
+                    Page::Explorer,
+                    Page::Details,
+                    Page::Updates,
+                ] {
+                    app.page = page;
+                    app.quality = 3;
+                    let ui = Scene::build(&app, w, 560);
+                    if page == Page::Main {
+                        assert!(ui.node(SAVE).is_none());
+                        assert!(
+                            ui.node(if quick { RETRY } else { OPEN })
+                                .unwrap()
+                                .interactive()
+                        );
+                        assert!(FORMATS.iter().all(|&id| ui.node(id).unwrap().interactive()));
+                    }
+                    for (index, n) in ui.nodes.iter().enumerate() {
+                        let r = n.r;
+                        assert!(
+                            r.w > 0
+                                && r.x >= 0
+                                && r.right() <= w
+                                && r.h > 0
+                                && r.y >= 0
+                                && r.bottom() <= ui.total,
+                            "control {} at {w}",
+                            n.id
+                        );
+                        for m in &ui.nodes[..index] {
+                            let b = m.r;
+                            assert_ne!(n.id, m.id);
+                            assert!(
+                                r.right() <= b.x
+                                    || b.right() <= r.x
+                                    || r.bottom() <= b.y
+                                    || b.bottom() <= r.y,
+                                "controls {} and {} at width {w}",
+                                n.id,
+                                m.id
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

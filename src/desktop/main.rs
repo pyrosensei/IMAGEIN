@@ -84,6 +84,20 @@ struct App {
     startup_owner: bool,
 }
 impl App {
+    fn comparing(&self) -> bool {
+        self.compare && self.zoom != Zoom::Source && !self.session.awaiting_edit()
+    }
+
+    fn toggle_compare(&mut self) {
+        // Source 1:1 temporarily hides comparison. Toggle the visible mode.
+        if self.session.awaiting_edit() {
+            return;
+        }
+        self.compare = !self.comparing();
+        if self.zoom == Zoom::Source {
+            self.zoom = Zoom::Copy
+        }
+    }
     fn new(hwnd: HWND, quick: bool, offline: bool) -> Self {
         let target = hwnd as usize;
         let preferences = appearance::Preferences::current();
@@ -608,10 +622,7 @@ impl App {
             }
             DONE => self.close(),
             COMPARE => {
-                self.compare = !self.compare;
-                if self.zoom == Zoom::Source {
-                    self.zoom = Zoom::Copy
-                }
+                self.toggle_compare();
                 self.layout()
             }
             FIT | ACTUAL | NATIVE => {
