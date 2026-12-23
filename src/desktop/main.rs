@@ -80,6 +80,8 @@ struct App {
     notice: Option<String>,
     notice_ok: bool,
     last_focus: Id,
+    hover: Option<Id>,
+    startup_owner: bool,
 }
 impl App {
     fn new(hwnd: HWND, quick: bool, offline: bool) -> Self {
@@ -126,6 +128,8 @@ impl App {
             notice: None,
             notice_ok: false,
             last_focus: MAX,
+            hover: None,
+            startup_owner: false,
         }
     }
     fn palette(&self) -> Palette {
@@ -686,11 +690,12 @@ fn main() {
         );
         return;
     }
+    let startup_owner =
+        !updates::STORE && regular_editor(mode) && !cfg!(feature = "qa") && !timing::enabled();
     let picker = mode == "--pick";
     if matches!(mode, "--portable" | "--editor" | "--pick") {
         args.remove(0);
-    } else if !updates::STORE && regular_editor(mode) && !cfg!(feature = "qa") && !timing::enabled()
-    {
+    } else if startup_owner {
         tray::ensure();
     }
     let quick = args.first().is_some_and(|s| s == "--quick");
@@ -702,5 +707,5 @@ fn main() {
     } else {
         None
     };
-    native::run(quick, path, picker, offline);
+    native::run(quick, path, picker, offline, startup_owner);
 }

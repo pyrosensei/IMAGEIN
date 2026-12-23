@@ -70,7 +70,7 @@ pub struct Rect {
 pub fn rect(x: i32, y: i32, w: i32, h: i32) -> Rect {
     Rect { x, y, w, h }
 }
-fn segment(r: Rect, i: usize, count: usize) -> Rect {
+pub(crate) fn segment(r: Rect, i: usize, count: usize) -> Rect {
     let l = r.x + 3 + (r.w - 6) * i as i32 / count as i32;
     let right = r.x + 3 + (r.w - 6) * (i + 1) as i32 / count as i32;
     rect(l, r.y + 3, right - l, r.h - 6)
@@ -113,6 +113,11 @@ pub struct Palette {
     pub bad: Color,
     pub warn: Color,
     pub focus: Color,
+}
+impl Palette {
+    pub(crate) fn track(self) -> Color {
+        blend(self.paper, self.mute, 10)
+    }
 }
 pub fn blend(a: Color, b: Color, t: u32) -> Color {
     let mix = |n: u32| ((((a >> n) & 255) * (100 - t) + ((b >> n) & 255) * t) / 100) << n;
@@ -349,7 +354,7 @@ impl Scene {
             self.draws
                 .push(Draw::Tick(rect(x + 20, 29, 34, 34), p.brand, p.on));
         }
-        let actions = if crate::updates::STORE { 102 } else { 192 };
+        let actions = if crate::updates::STORE { 102 } else { 194 };
         let available = width - 80 - actions;
         self.static_text(
             SOURCE,
@@ -361,13 +366,21 @@ impl Scene {
         );
         self.text(
             rect(x + 74, 46, available, 22),
-            app.source_info(),
+            match &app.session.photo {
+                Some(photo) if available < 198 || photo.size >= 1_000_000 => format!(
+                    "{} × {}  ·  {} KB",
+                    photo.pixels.width,
+                    photo.pixels.height,
+                    number(photo.size.div_ceil(1000))
+                ),
+                _ => app.source_info(),
+            },
             p.mute,
             12,
             false,
             LEFT,
         );
-        self.updates(app, rect(x + width - 192, 29, 87, 34));
+        self.updates(app, rect(x + width - 194, 29, 90, 34));
         self.button(
             MODE,
             rect(x + width - 100, 29, 89, 34),
@@ -406,7 +419,7 @@ impl Scene {
         if photo {
             self.button(
                 OPEN,
-                rect(150, 11, if narrow { 78 } else { 119 }, 34),
+                rect(150, 11, if narrow { 76 } else { 135 }, 34),
                 if narrow { "Open…" } else { "Open image…" },
                 Face::Regular,
             )
@@ -417,7 +430,7 @@ impl Scene {
             right -= length + 4;
             rect(right + 4, 11, length, 34)
         };
-        let mode = tool(if narrow { 91 } else { 104 });
+        let mode = tool(if narrow { 85 } else { 107 });
         let appearance = tool(if narrow { 107 } else { 123 });
         if !narrow {
             let explorer = tool(120);
@@ -454,6 +467,17 @@ impl Scene {
             self.actions(app, rect(area.x, ay, area.w, 42), false);
             end = ay + footer;
         } else {
+            if app.startup_owner && app.session.stage == Stage::Empty {
+                self.text(
+                    rect(area.x, end, area.w, 38),
+                    "Manage Start with Windows from the IMAGEIN tray menu.",
+                    p.mute,
+                    13,
+                    false,
+                    WRAP,
+                );
+                end += 48;
+            }
             end = end.max(base);
         }
         self.draws.insert(
@@ -635,73 +659,65 @@ impl Scene {
             ));
         }
         let y = mat.bottom() + 12;
-        if w < 318 {
-            let width = (w - 12) / 4;
-            self.select(
-                COMPARE,
-                rect(x, y, width + 14, 35),
-                "Compare",
-                app.compare && app.zoom != Zoom::Source,
-            );
-            self.select(
-                FIT,
-                rect(x + width + 18, y, width - 16, 35),
-                "Fit",
-                app.zoom == Zoom::Fit,
-            );
-            self.select(
-                ACTUAL,
-                rect(x + width * 2 + 6, y, width, 35),
-                "100%",
-                app.zoom == Zoom::Copy,
-            );
-            self.select(
-                NATIVE,
-                rect(x + width * 3 + 10, y, width + 2, 35),
-                "Source",
-                app.zoom == Zoom::Source,
-            );
-            return;
-        }
-        let btn = if w < 350 { 80 } else { 107 };
+        let btn = if w < 342 { 83 } else { 109 };
         self.select(
             COMPARE,
-            rect(x, y, btn, 35),
+            rect(x, y, btn, 36),
             "Compare",
             app.compare && app.zoom != Zoom::Source,
         );
-        if w > 495 {
+        let zoom_w = (w - btn - 8).min(226);
+        let zoom = rect(x + w - zoom_w, y, zoom_w, 36);
+        if w > 470 {
             self.text(
-                rect(x + btn + 5, y, w - btn - 248, 35),
-                if app.zoom == Zoom::Fit {
-                    "Click for detail"
-                } else {
+                rect(x + btn + 5, y, w - btn - zoom_w - 10, 36),
+                if app.zoom != Zoom::Fit {
                     "Drag to pan"
+                } else if w > 484 {
+                    "Click image to zoom"
+                } else {
+                    "Click to zoom"
                 },
                 p.mute,
                 13,
                 false,
                 CENTER,
-            )
+            );
         }
-        self.select(
-            FIT,
-            rect(x + w - 229, y, 48, 35),
-            "Fit",
-            app.zoom == Zoom::Fit,
-        );
-        self.select(
-            ACTUAL,
-            rect(x + w - 175, y, 63, 35),
-            "100%",
-            app.zoom == Zoom::Copy,
-        );
-        self.select(
-            NATIVE,
-            rect(x + w - 106, y, 106, 35),
-            "Source 1:1",
-            app.zoom == Zoom::Source,
-        );
+        self.panel(zoom, p.track(), p.track(), 10);
+        let wide = zoom_w >= 204;
+        let third = if wide { 94 } else { zoom_w * 36 / 100 };
+        let first = (zoom_w - third - 6) * 43 / 100;
+        for (id, offset, length, label, on) in [
+            (FIT, 0, first, "Fit", app.zoom == Zoom::Fit),
+            (
+                ACTUAL,
+                first,
+                zoom_w - 6 - third - first,
+                "100%",
+                app.zoom == Zoom::Copy,
+            ),
+            (
+                NATIVE,
+                zoom_w - 6 - third,
+                third,
+                if wide { "Source 1:1" } else { "Source" },
+                app.zoom == Zoom::Source,
+            ),
+        ] {
+            let n = self.button(
+                id,
+                rect(zoom.x + 3 + offset, y + 3, length, 30),
+                label,
+                Face::Segment(on),
+            );
+            n.size = 13;
+            n.name = format!(
+                "{}{}",
+                if id == NATIVE { "Source 1:1" } else { label },
+                if on { ", selected" } else { "" }
+            );
+        }
     }
     fn constraints(&mut self, app: &App, a: Rect, quick: bool) -> i32 {
         let p = app.palette();
@@ -747,7 +763,7 @@ impl Scene {
         } else {
             rect(x, fy + 52, w, 36)
         };
-        let track = blend(p.paper, p.ink, 6);
+        let track = p.track();
         self.panel(presets, track, track, 10);
         for (i, value) in PRESETS.iter().enumerate() {
             let selected = max == Some(value * 1000);
@@ -905,7 +921,7 @@ impl Scene {
         let height = if result {
             124 + extra
         } else if s.stage == Stage::Empty {
-            137
+            106
         } else {
             113
         };
@@ -957,7 +973,13 @@ impl Scene {
             );
             let from = format!("{} bytes", number(src.size));
             let bytes = format!("{} bytes", number(copy.size));
-            let source_w = if quick { 134 } else { 109 };
+            let source_w = if quick {
+                if src.size >= 1_000_000 { 136 } else { 109 }
+            } else if src.size >= 1_000_000 {
+                116
+            } else {
+                96
+            };
             if !original {
                 self.text(
                     rect(b.x, b.y + 26, source_w, 29),
@@ -1059,7 +1081,7 @@ impl Scene {
                     if crate::updates::STORE {
                         "Your original stays untouched. Updates come from Microsoft Store."
                     } else {
-                        "Save a separate copy without uploading the image. Manage Start with Windows from the tray menu."
+                        "Resize and save a copy on this PC. Your original stays unchanged."
                     },
                     false,
                 ),
@@ -1190,6 +1212,10 @@ impl Scene {
     fn actions(&mut self, app: &App, r: Rect, quick: bool) {
         let (x, y, w, h) = (r.x, r.y, r.w, r.h);
         let s = &app.session;
+        if quick && s.photo.is_none() && s.stage != Stage::Reading {
+            self.button(RETRY, r, "Open image…", Face::Primary);
+            return;
+        }
         if s.stage == Stage::Saved {
             let half = (w - 10) / 2;
             self.button(COPY, rect(x, y, half, h), "Copy path", Face::Regular);
@@ -1225,8 +1251,6 @@ impl Scene {
             self.control(SAVE, a, text, Face::Primary, s.stage == Stage::Ready);
             if original {
                 self.button(RESTART, b, "Create fresh copy", Face::Regular);
-            } else if quick && s.photo.is_none() && s.stage != Stage::Reading {
-                self.button(RETRY, b, "Open image…", Face::Regular);
             } else {
                 self.control(
                     ELSEWHERE,
@@ -1257,6 +1281,9 @@ impl Scene {
                 Face::Tool
             },
         );
+        if app.quick {
+            n.size = 13;
+        }
         n.name = if let Some(v) = &update.available {
             format!("IMAGEIN {v} available")
         } else if update.offline {
@@ -1274,19 +1301,19 @@ impl Scene {
         let width = (w - 32).min(495);
         let x = (w - width) / 2;
         let card = rect(x, 14, width, 414);
-        let paper = app.quick && app.theme != 2;
-        if !paper {
-            self.panel(card, p.paper, p.edge, 16);
-        }
+        self.panel(card, p.paper, p.edge, 16);
         let x = x + 18;
         let w = width - 36;
-        let title = match app.page {
-            Page::Appearance => "Appearance",
-            Page::Updates => "Updates",
-            Page::Explorer => "File Explorer",
-            _ => "Details",
+        let (title, icon) = match app.page {
+            Page::Appearance => ("Appearance", Icon::Palette),
+            Page::Updates => ("Updates", Icon::Refresh),
+            Page::Explorer => ("File Explorer", Icon::Folder),
+            _ => ("Fit & options", Icon::Sliders),
         };
-        self.text(rect(x, 31, w, 32), title, p.ink, 23, true, LEFT);
+        self.panel(rect(x, 28, 36, 36), p.tint, p.tint, 10);
+        self.draws
+            .push(Draw::Symbol(rect(x + 7, 35, 22, 22), icon, p.brand, p.tint));
+        self.text(rect(x + 47, 29, w - 47, 34), title, p.ink, 21, true, LEFT);
         match app.page {
             Page::Details => {
                 let half = (w - 12) / 2;
@@ -1366,18 +1393,18 @@ impl Scene {
                     let r = (w + 9) * (i as i32 + 1) / 3 - 9;
                     self.select(
                         THEME + i as Id,
-                        rect(x + l, 104, r - l, 40),
+                        rect(x + l, 101, r - l, 101),
                         label,
                         i == app.theme,
                     )
                 }
-                self.label(rect(x, 164, w, 21), "Accent", p.mute);
+                self.label(rect(x, 217, w, 21), "Accent", p.mute);
                 for (i, label) in ACCENTS.iter().enumerate() {
                     let l = (w + 8) * i as i32 / 4;
                     let r = (w + 8) * (i as i32 + 1) / 4 - 8;
                     self.button(
                         ACCENT + i as Id,
-                        rect(x + l, 191, r - l, 40),
+                        rect(x + l, 243, r - l, 40),
                         *label,
                         Face::Swatch(colors(app.theme, i).brand),
                     )
@@ -1387,24 +1414,13 @@ impl Scene {
                         if app.accent == i { ", selected" } else { "" }
                     );
                 }
-                self.panel(rect(x, 252, w, 73), p.tint, p.tint, 12);
-                self.draws
-                    .push(Draw::Tick(rect(x + 15, 272, 33, 33), p.brand, p.on));
-                self.text(
-                    rect(x + 60, 261, w - 73, 25),
-                    "Under the limit",
-                    p.brand,
-                    16,
-                    true,
-                    LEFT,
-                );
-                self.label(rect(x + 60, 286, w - 73, 24), "Preview · No motion", p.mute);
+                self.panel(rect(x, 300, w, 1), p.edge, p.edge, 0);
                 self.label(
-                    rect(x, 337, w, 26),
+                    rect(x, 318, w, 26),
                     if app.preference_error {
                         "Could not save this choice. Try again."
                     } else {
-                        "New windows use your selections."
+                        "Applies to this window and future sessions."
                     },
                     if app.preference_error { p.bad } else { p.mute },
                 );
@@ -1457,7 +1473,7 @@ impl Scene {
                     Face::Regular,
                     !u.offline && !u.busy(),
                 );
-                self.label(rect(x, 339, w, 26), u.message, p.mute);
+                self.text(rect(x, 337, w, 38), u.message, p.mute, 13, false, WRAP);
             }
             Page::Explorer if crate::updates::STORE => {
                 self.text(rect(x,80,w,100),"Right-click a JPG, PNG or WebP and choose Resize with IMAGEIN… The Windows package manages this command.",p.ink,15,false,WRAP);
@@ -1489,8 +1505,29 @@ impl Scene {
             } else {
                 "Done"
             },
-            Face::Primary,
+            if app.page == Page::Explorer {
+                Face::Regular
+            } else {
+                Face::Primary
+            },
         );
+        // Center the settings surface while keeping its tab order and hit
+        // targets aligned, including on short displays where it scrolls.
+        let dy = ((h - 442) / 2).max(0);
+        for draw in &mut self.draws {
+            match draw {
+                Draw::Box(r, ..) | Draw::Label(r, ..) | Draw::Symbol(r, ..) | Draw::Tick(r, ..) => {
+                    r.y += dy
+                }
+                _ => unreachable!("settings contain no image viewport"),
+            }
+        }
+        for n in &mut self.nodes {
+            n.r.y += dy;
+            if let Some(field) = &mut n.field {
+                field.y += dy;
+            }
+        }
         self.total = 442.max(h);
     }
 }

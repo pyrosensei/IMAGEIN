@@ -1,6 +1,7 @@
 //! GDI is only the presentation step. Image scaling happens once per visible
 //! crop with the same alpha-aware Lanczos filter as the encoder. No textures.
 mod icons;
+mod rounded;
 use crate::{App, Page, Zoom, view::*};
 pub(crate) use icons::Icon;
 use imagein::{
@@ -108,6 +109,9 @@ fn box_at(dc: HDC, r: Rect, fill: Color, border: Color, radius: i32) {
     if r.w < 1 || r.h < 1 {
         return;
     }
+    if radius > 0 && rounded::paint(dc, r, fill, border, radius) {
+        return;
+    }
     unsafe {
         let brush = GetStockObject(DC_BRUSH);
         SetDCBrushColor(dc, rgb(fill));
@@ -181,6 +185,14 @@ fn tick(dc: HDC, r: Rect, fill: Color, ink: Color) {
     Icon::Check.paint(dc, r.inset((r.w / 7).max(2)), ink, fill);
 }
 
+fn dawn(y: i32, h: i32) -> Color {
+    let k = (y * 100 / h) as u32;
+    if k <= 55 {
+        blend(0xffe4d1, 0xeee5ff, k * 100 / 55)
+    } else {
+        blend(0xeee5ff, 0xd5e4fa, (k - 55) * 100 / 45)
+    }
+}
 fn artwork(dc: HDC, r: Rect, p: Palette, mat: Color) {
     // Two overlapping prints, lit from the top left. All colors follow the accent.
     let mut pixels = Vec::with_capacity((r.w * r.h) as usize);
@@ -497,12 +509,7 @@ impl Painter {
         let scale = app.scale;
         if app.theme == 2 && !app.quick {
             for y in 0..r.h {
-                let k = (y * 100 / r.h) as u32;
-                let tint = if k <= 55 {
-                    blend(0xffe4d1, 0xeee5ff, k * 100 / 55)
-                } else {
-                    blend(0xeee5ff, 0xd5e4fa, (k - 55) * 100 / 45)
-                };
+                let tint = dawn(y, r.h);
                 box_at(dc, rect(0, y, r.w, 1), tint, tint, 0);
             }
         } else {
@@ -553,7 +560,7 @@ impl Painter {
         let pressed = item.itemState & ODS_SELECTED != 0;
         let selected = matches!(n.face, Face::Selected | Face::Segment(true))
             || matches!(n.face,Face::Swatch(c) if c==p.brand);
-        let track = blend(p.paper, p.ink, 6);
+        let track = p.track();
         let segment = matches!(n.face, Face::Segment(_));
         let outside = if segment {
             track
@@ -561,7 +568,16 @@ impl Painter {
             && app.page == Page::Main
             && matches!(
                 n.id,
-                SAVE | ELSEWHERE | RESTART | RETRY | COPY | SHOW | DONE
+                SAVE | ELSEWHERE
+                    | RESTART
+                    | RETRY
+                    | COPY
+                    | SHOW
+                    | DONE
+                    | AUTO_Q
+                    | TRY_WEBP
+                    | THUMBNAIL
+                    | RAISE
             )
         {
             p.bg
@@ -578,7 +594,12 @@ impl Painter {
             _ if selected => (p.tint, p.brand, p.brand),
             _ => (p.paper, p.edge, p.ink),
         };
-        let mut border = border;
+        let strong = matches!(n.face, Face::Primary | Face::Segment(true));
+        let mut border = if strong {
+            blend(fill, 0x000000, 12)
+        } else {
+            border
+        };
         if !n.enabled {
             if n.face != Face::Tool {
                 fill = track;
@@ -586,27 +607,99 @@ impl Painter {
             }
             ink = blend(p.mute, p.paper, 14);
         } else if pressed {
-            fill = blend(fill, p.ink, 13)
+            fill = blend(fill, 0x000000, 13)
+        } else if app.hover == Some(n.id) {
+            if strong {
+                fill = blend(fill, p.on, 9)
+            } else {
+                fill = blend(fill, p.brand, 9);
+                border = if n.face == Face::Tool || segment {
+                    fill
+                } else {
+                    p.brand
+                };
+            }
         }
         box_at(dc, r, outside, outside, 0);
         let radius = if segment { 7 } else { 9 };
         if focus {
-            box_at(dc, r, p.focus, p.focus, px(radius));
-            box_at(dc, r.inset(px(2)), p.paper, p.paper, px(radius - 2));
+            let ring = if strong { p.ink } else { p.focus };
+            box_at(dc, r, ring, ring, px(radius));
+            if strong {
+                box_at(dc, r.inset(px(2)), outside, outside, px(radius - 2));
+            }
+            border = fill;
         }
-        let a = r.inset(if focus { px(3) } else { 0 });
-        box_at(
-            dc,
-            a,
-            fill,
-            border,
-            px(if focus { radius - 3 } else { radius }),
-        );
+        let inset = if !focus {
+            0
+        } else if strong {
+            3
+        } else {
+            2
+        };
+        box_at(dc, r.inset(px(inset)), fill, border, px(radius - inset));
         let mut label = r.inset(px(if segment { 1 } else { 4 }));
         let mut align = CENTER;
-        let font = self.fonts.get(px(n.size), n.face != Face::Segment(false));
+        let font = self
+            .fonts
+            .get(px(n.size), strong || selected || n.face == Face::Dropdown);
         match n.face {
-            Face::Dropdown => {
+            _ if (THEME..THEME + 3).contains(&n.id) => {
+                // Miniature layout with the user's current accent in each surface.
+                let theme = (n.id - THEME) as usize;
+                let colors = colors(theme, app.accent);
+                let tile = rect(px(10), px(10), r.w - px(20), px(55));
+                if theme == 2 {
+                    for i in 0..tile.h {
+                        let c = dawn(i, tile.h);
+                        box_at(dc, rect(tile.x, tile.y + i, tile.w, 1), c, c, 0)
+                    }
+                } else {
+                    box_at(dc, tile, colors.bg, colors.edge, px(5));
+                }
+                let a = tile.inset(px(5));
+                let left = a.w * 53 / 100;
+                box_at(
+                    dc,
+                    rect(a.x, a.y, left, a.h),
+                    colors.paper,
+                    colors.edge,
+                    px(4),
+                );
+                box_at(
+                    dc,
+                    rect(a.x + px(4), a.y + px(4), left - px(8), a.h - px(8)),
+                    colors.mat,
+                    colors.mat,
+                    px(3),
+                );
+                let side = px(20);
+                Icon::Image.paint(
+                    dc,
+                    rect(a.x + (left - side) / 2, a.y + (a.h - side) / 2, side, side),
+                    colors.brand,
+                    colors.mat,
+                );
+                let right = rect(a.x + left + px(3), a.y, a.w - left - px(3), a.h);
+                box_at(dc, right, colors.paper, colors.edge, px(4));
+                for (y, c) in [(6, colors.edge), (15, colors.tint), (30, colors.brand)] {
+                    box_at(
+                        dc,
+                        rect(
+                            right.x + px(4),
+                            right.y + px(y),
+                            right.w - px(8),
+                            px(if y == 30 { 10 } else { 5 }),
+                        ),
+                        c,
+                        c,
+                        px(2),
+                    );
+                }
+                label.y = tile.bottom();
+                label.h = r.h - label.y - px(2);
+            }
+            Face::Dropdown if n.enabled => {
                 let s = px(15);
                 Icon::Chevron.paint(dc, rect(r.w - px(24), (r.h - s) / 2, s, s), ink, fill);
                 align = LEFT;

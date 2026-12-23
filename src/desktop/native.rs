@@ -405,6 +405,20 @@ impl App {
             }
             return true;
         }
+        // Arrow keys traverse the visible choices, Enter or Space applies one.
+        if matches!(key, VK_LEFT | VK_RIGHT) {
+            for group in [
+                &FORMATS[..],
+                &[PRESET, PRESET + 1, PRESET + 2, PRESET + 3],
+                &[FIT, ACTUAL, NATIVE],
+            ] {
+                if let Some(position) = group.iter().position(|&v| v == id) {
+                    let step = if key == VK_LEFT { group.len() - 1 } else { 1 };
+                    self.focus(group[(position + step) % group.len()], false);
+                    return true;
+                }
+            }
+        }
         if !edit && matches!(key, VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN) && self.zoom != Zoom::Fit {
             let dx = i32::from(key == VK_RIGHT) - i32::from(key == VK_LEFT);
             let dy = i32::from(key == VK_DOWN) - i32::from(key == VK_UP);
@@ -729,7 +743,13 @@ fn apply_icons(hwnd: HWND, dpi: u32) {
         }
     }
 }
-pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool, offline: bool) {
+pub fn run(
+    quick: bool,
+    path: Option<Result<PathBuf, String>>,
+    picker: bool,
+    offline: bool,
+    startup_owner: bool,
+) {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let initialized = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0;
@@ -770,6 +790,7 @@ pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool, off
         }
         apply_icons(hwnd, GetDpiForWindow(hwnd));
         let mut app = App::new(hwnd, quick, offline);
+        app.startup_owner = startup_owner;
         app.scale = GetDpiForWindow(hwnd).max(96) as f32 / 96.;
         app.color_title();
         WINDOW.with(|c| *c.borrow_mut() = Some(app));
@@ -781,7 +802,16 @@ pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool, off
             }
         });
         ShowWindow(hwnd, SW_SHOWNORMAL);
-        update(|a| a.focus(MAX, true));
+        update(|a| {
+            a.focus(
+                if a.scene.node(OPEN).is_some() && a.session.stage == Stage::Empty {
+                    OPEN
+                } else {
+                    MAX
+                },
+                true,
+            )
+        });
         RedrawWindow(
             hwnd,
             null(),
@@ -798,6 +828,41 @@ pub fn run(quick: bool, path: Option<Result<PathBuf, String>>, picker: bool, off
         qa::start(hwnd);
         let mut event = MSG::default();
         while GetMessageW(&mut event, null_mut(), 0, 0) > 0 {
+            // Native buttons still own clicks, keyboard focus and accessibility.
+            // Only redraw on entry/leave. There is no polling or animation timer.
+            const MOUSE_LEAVE: u32 = 0x02a3;
+            if matches!(event.message, WM_MOUSEMOVE | MOUSE_LEAVE) {
+                update(|a| {
+                    let id = GetDlgCtrlID(event.hwnd) as Id;
+                    let hover = if event.message == WM_MOUSEMOVE
+                        && a.controls.get(&id) == Some(&event.hwnd)
+                        && a.scene
+                            .node(id)
+                            .is_some_and(|n| n.interactive() && n.face != Face::Edit)
+                    {
+                        Some(id)
+                    } else if event.message == MOUSE_LEAVE && a.hover != Some(id) {
+                        return;
+                    } else {
+                        None
+                    };
+                    if a.hover != hover {
+                        if let Some(old) = a.hover {
+                            InvalidateRect(a.controls[&old], null(), 0);
+                        }
+                        a.hover = hover;
+                        if hover.is_some() {
+                            TrackMouseEvent(&mut TRACKMOUSEEVENT {
+                                cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                                dwFlags: TME_LEAVE,
+                                hwndTrack: event.hwnd,
+                                dwHoverTime: 0,
+                            });
+                            InvalidateRect(event.hwnd, null(), 0);
+                        }
+                    }
+                });
+            }
             if event.message == WM_KEYDOWN {
                 if (event.wParam == VK_RETURN as usize
                     || event.wParam == VK_S as usize && GetKeyState(VK_CONTROL as i32) < 0)

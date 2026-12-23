@@ -168,7 +168,7 @@ fn setup(a: &mut App, name: &str) {
         }
     }
     a.layout();
-    if a.page == Page::Main && name != "custom" {
+    if a.page == Page::Main && !matches!(name, "custom" | "empty") {
         a.focus(MAX, true)
     }
 }

@@ -1,5 +1,6 @@
 use super::*;
-use crate::view::{Face, LEFT, Picture, RIGHT, Scene, WRAP, rect};
+use crate::paint::Icon;
+use crate::view::{Face, LEFT, Picture, RIGHT, Scene, WRAP, rect, segment};
 
 impl Scene {
     pub(crate) fn editor_page(&mut self, app: &App, width: i32, height: i32) {
@@ -14,17 +15,27 @@ impl Scene {
         } else {
             page_w
         };
-        let x = start + page_w - controls;
+        let side = start + page_w - controls;
+        let x = side + 16;
         let gap = if split { 18 } else { 0 };
-        let preview_w = if split { x - start - gap } else { page_w };
+        let preview_w = if split { side - start - gap } else { page_w };
         let preview_h = if split {
-            (height - 136).max(310)
+            (height - 144).max(310)
         } else {
             (height - 410).clamp(134, 304)
         };
-        let panel = rect(start, 54, preview_w, preview_h);
+        let controls = controls - 32;
+        self.panel(rect(0, 0, width, 56), p.paper, p.paper, 0);
+        self.panel(rect(0, 55, width, 1), p.edge, p.edge, 0);
+        self.draws.push(Draw::Symbol(
+            rect(start, 16, 24, 24),
+            Icon::Crop,
+            p.brand,
+            p.paper,
+        ));
+        let panel = rect(start, 70, preview_w, preview_h);
         self.text(
-            rect(start, 10, page_w - 106, 32),
+            rect(start + 36, 10, page_w - 154, 36),
             "Crop & exact size",
             p.ink,
             21,
@@ -33,7 +44,7 @@ impl Scene {
         );
         self.button(
             RESET,
-            rect(start + page_w - 96, 9, 96, 34),
+            rect(start + page_w - 96, 11, 96, 34),
             "Reset",
             Face::Regular,
         )
@@ -57,7 +68,9 @@ impl Scene {
             false,
             WRAP,
         );
-        let mut y = if split { 54 } else { below + 41 };
+        let top = if split { 70 } else { below + 43 };
+        let mut y = top + 16;
+        let before = self.draws.len();
         let column = |col: i32, num: i32, top: i32| {
             let a = (controls + 8) * col / num;
             let b = (controls + 8) * (col + 1) / num - 8;
@@ -159,6 +172,8 @@ impl Scene {
             y += 31;
             self.text(rect(x, y, controls, 20), "Padding", p.ink, 14, true, LEFT);
             y += 25;
+            let track = rect(x, y, controls, 36);
+            self.panel(track, p.track(), p.track(), 10);
             for (i, (id, label)) in [
                 (NONE, "None"),
                 (WHITE, "White"),
@@ -168,7 +183,12 @@ impl Scene {
             .into_iter()
             .enumerate()
             {
-                self.select(id, column(i as i32, 4, y), label, app.editor.padding == id);
+                self.button(
+                    id,
+                    segment(track, i, 4),
+                    label,
+                    Face::Segment(app.editor.padding == id),
+                );
                 if let Some(n) = self.nodes.last_mut() {
                     let label = if id == CLEAR { "Transparent" } else { label };
                     n.name = format!(
@@ -248,7 +268,16 @@ impl Scene {
         };
         self.text(rect(x, y, controls, 46), msg, color, 14, false, WRAP);
         y += 49;
-        let foot = if split { y.max(height - 60) } else { y };
+        let foot = if split { y.max(height - 72) } else { y };
+        self.draws.insert(
+            before,
+            Draw::Box(
+                rect(side, top, controls + 32, foot + 55 - top),
+                p.paper,
+                p.edge,
+                16,
+            ),
+        );
         self.button(
             CANCEL,
             rect(x, foot, controls / 3, 39),
@@ -262,6 +291,6 @@ impl Scene {
             Face::Primary,
         )
         .enabled = draft.is_ok();
-        self.total = (foot + 54).max(below + 47);
+        self.total = (foot + 71).max(below + 47);
     }
 }
