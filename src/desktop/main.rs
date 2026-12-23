@@ -550,25 +550,15 @@ impl App {
             }
             #[cfg(not(imagein_store))]
             ADD | REMOVE if self.page == Page::Explorer => dialogs::explorer(self.hwnd, id == ADD),
-            UNIT | FORMAT | QUALITY => {
+            FORMAT | JPG | PNG | WEBP => {
+                let i = FORMATS.iter().position(|&f| f == id).unwrap();
+                self.choose(FORMAT, i)
+            }
+            UNIT | QUALITY => {
                 let (names, choice): (&[&str], usize) = match id {
                     UNIT => (
                         &["KB   ·   1,000 bytes", "MB   ·   1,000,000 bytes"],
                         usize::from(self.unit == Unit::Mb),
-                    ),
-                    FORMAT => (
-                        &[
-                            "Auto   ·   match content",
-                            "JPG   ·   photos",
-                            "PNG   ·   lossless or indexed",
-                            "WebP   ·   compact",
-                        ],
-                        match self.format {
-                            None => 0,
-                            Some(Format::Jpg) => 1,
-                            Some(Format::Png) => 2,
-                            Some(Format::WebP) => 3,
-                        },
                     ),
                     _ => (
                         &[

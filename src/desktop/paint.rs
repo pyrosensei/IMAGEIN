@@ -1,6 +1,8 @@
 //! GDI is only the presentation step. Image scaling happens once per visible
 //! crop with the same alpha-aware Lanczos filter as the encoder. No textures.
+mod icons;
 use crate::{App, Page, Zoom, view::*};
+pub(crate) use icons::Icon;
 use imagein::{
     Crop, Pixels,
     jobs::{DISPLAY_PIXELS, Viewport},
@@ -176,14 +178,64 @@ fn selection(dc: HDC, image: Rect, r: Rect, color: Color, width: i32) {
 }
 fn tick(dc: HDC, r: Rect, fill: Color, ink: Color) {
     box_at(dc, r, fill, fill, r.w / 3);
-    let xy = |x, y| (r.x + x * r.w / 100, r.y + y * r.h / 100);
-    line(
-        dc,
-        ink,
-        (r.w + 4) / 10,
-        &[xy(24, 51), xy(41, 68), xy(76, 31)],
-    );
+    Icon::Check.paint(dc, r.inset((r.w / 7).max(2)), ink, fill);
 }
+
+fn artwork(dc: HDC, r: Rect, p: Palette, mat: Color) {
+    // Two overlapping prints, lit from the top left. All colors follow the accent.
+    let mut pixels = Vec::with_capacity((r.w * r.h) as usize);
+    let scale = r.w as f32 / 160.;
+    let card = |x: f32, y: f32, w: f32, h: f32, r: f32| {
+        let dx = (x.abs() - w + r).max(0.);
+        let dy = (y.abs() - h + r).max(0.);
+        ((r - (dx * dx + dy * dy).sqrt()) * scale + 0.5).clamp(0., 1.)
+    };
+    let mix = |a, b, t: f32| blend(a, b, (100. * t) as u32);
+    for iy in 0..r.h {
+        for ix in 0..r.w {
+            let x = ix as f32 / scale - 78.;
+            let y = iy as f32 / scale - 56.;
+            let mut col = mat;
+            for (offset, turn, tone) in [(-12., -0.17, 22), (10., 0.13, 50)] {
+                let u = x - offset;
+                let v = y + 6.;
+                col = mix(
+                    col,
+                    blend(mat, p.brand, tone),
+                    card(u + turn * v, v - turn * u, 50., 36., 9.),
+                );
+            }
+            let u = x + 3.;
+            let v = y - 4.;
+            col = mix(col, blend(mat, p.ink, 10), card(u, v - 3., 52., 39., 10.));
+            col = mix(col, p.paper, card(u, v, 52., 39., 10.));
+            let mut scene = blend(p.tint, p.brand, ((v + 40.).clamp(0., 80.) * 0.27) as u32);
+            scene = mix(scene, 0xffb363, card(u - 20., v + 15., 8., 8., 8.));
+            scene = mix(
+                scene,
+                blend(p.tint, p.brand, 53),
+                ((v + 9. - (u + 18.).abs() * 0.88) * scale + 0.5).clamp(0., 1.),
+            );
+            scene = mix(
+                scene,
+                p.brand,
+                ((v + 1. - (u - 16.).abs() * 0.67) * scale + 0.5).clamp(0., 1.),
+            );
+            col = mix(col, scene, card(u, v, 46., 33., 6.));
+            pixels.push(col);
+        }
+    }
+    Frame::blit(dc, r, r.w, r.h, &pixels);
+    let badge = rect(
+        r.x + (116. * scale) as i32,
+        r.y + (68. * scale) as i32,
+        (36. * scale) as i32,
+        (36. * scale) as i32,
+    );
+    box_at(dc, badge, p.paper, p.paper, badge.w / 2);
+    tick(dc, badge.inset((3. * scale) as i32), p.brand, p.on);
+}
+
 fn text(dc: HDC, r: Rect, label: &str, font: HFONT, c: Color, align: u32) {
     let w = crate::wide(label);
     unsafe {
@@ -454,7 +506,7 @@ impl Painter {
                 box_at(dc, rect(0, y, r.w, 1), tint, tint, 0);
             }
         } else {
-            box_at(dc, r, if app.quick { p.paper } else { p.bg }, 0, 0);
+            box_at(dc, r, p.bg, 0, 0);
         }
         let px = |n: i32| (n as f32 * scale).round() as i32;
         let move_rect = |mut a: Rect| {
@@ -463,6 +515,8 @@ impl Painter {
         };
         for draw in &scene.draws {
             match draw {
+                Draw::Artwork(r, mat) => artwork(dc, move_rect(*r), p, *mat),
+                Draw::Symbol(r, icon, ink, bg) => icon.paint(dc, move_rect(*r), *ink, *bg),
                 Draw::Box(a, c, b, rad) => box_at(dc, move_rect(*a), *c, *b, px(*rad)),
                 Draw::Label(a, label, c, size, bold, align) => text(
                     dc,
@@ -477,20 +531,8 @@ impl Painter {
                 Draw::Image(a, kind) => self.draw_image(app, dc, move_rect(*a), *kind),
             }
         }
-        let focused = app.focus_id();
-        if let Some(node) = scene.node(focused)
-            && node.face == Face::Edit
-        {
-            let mut r = node.r;
-            r.y -= scene.offset;
-            let h = match node.id {
-                MAX if node.size == 18 => 37,
-                MAX => 48,
-                CUSTOM if node.size == 14 => 33,
-                CUSTOM => 39,
-                _ => 41,
-            };
-            let outer = rect(r.x - 11, r.y - (h - r.h) / 2 - 1, r.w + 22, h).scale(scale);
+        if let Some(field) = scene.node(app.focus_id()).and_then(|n| n.field) {
+            let outer = move_rect(field);
             box_at(dc, outer, p.focus, p.focus, px(9));
             box_at(dc, outer.inset(px(2)), p.paper, p.paper, px(7));
         }
@@ -509,86 +551,140 @@ impl Painter {
         let px = |n: i32| (n as f32 * app.scale).round() as i32;
         let focus = n.id == app.focus_id();
         let pressed = item.itemState & ODS_SELECTED != 0;
-        let selected = matches!(n.face, Face::Selected | Face::Toggle(true))
+        let selected = matches!(n.face, Face::Selected | Face::Segment(true))
             || matches!(n.face,Face::Swatch(c) if c==p.brand);
-        let (mut fill, border, ink) = if !n.enabled {
-            (p.bg, p.edge, p.mute)
-        } else if n.face == Face::Primary {
-            (p.brand, p.brand, p.on)
-        } else if selected {
-            (p.tint, p.brand, p.brand)
-        } else if n.face == Face::Flat {
-            (p.paper, p.paper, p.brand)
-        } else {
-            (p.paper, p.edge, p.ink)
-        };
-        if pressed {
-            fill = blend(fill, p.ink, 10)
-        }
-        let outside = if app.page == Page::Main && !app.quick && n.r.y < 54 {
-            if app.theme == 2 { 0xffe4d1 } else { p.bg }
+        let track = blend(p.paper, p.ink, 6);
+        let segment = matches!(n.face, Face::Segment(_));
+        let outside = if segment {
+            track
+        } else if app.quick
+            && app.page == Page::Main
+            && matches!(
+                n.id,
+                SAVE | ELSEWHERE | RESTART | RETRY | COPY | SHOW | DONE
+            )
+        {
+            p.bg
         } else {
             p.paper
         };
+        let (mut fill, border, mut ink) = match n.face {
+            Face::Segment(true) => (p.brand, p.brand, p.on),
+            Face::Segment(false) => (track, track, p.mute),
+            Face::Tool => (p.paper, p.paper, p.ink),
+            Face::Primary => (p.brand, p.brand, p.on),
+            Face::Flat => (p.paper, p.paper, p.brand),
+            Face::Toggle(_) => (track, track, p.ink),
+            _ if selected => (p.tint, p.brand, p.brand),
+            _ => (p.paper, p.edge, p.ink),
+        };
+        let mut border = border;
+        if !n.enabled {
+            if n.face != Face::Tool {
+                fill = track;
+                border = track;
+            }
+            ink = blend(p.mute, p.paper, 14);
+        } else if pressed {
+            fill = blend(fill, p.ink, 13)
+        }
         box_at(dc, r, outside, outside, 0);
+        let radius = if segment { 7 } else { 9 };
         if focus {
-            box_at(dc, r, p.focus, p.focus, px(9));
-            box_at(dc, r.inset(px(2)), p.paper, p.paper, px(7));
+            box_at(dc, r, p.focus, p.focus, px(radius));
+            box_at(dc, r.inset(px(2)), p.paper, p.paper, px(radius - 2));
         }
         let a = r.inset(if focus { px(3) } else { 0 });
-        box_at(dc, a, fill, border, px(8));
-        let mut label = r.inset(px(4));
+        box_at(
+            dc,
+            a,
+            fill,
+            border,
+            px(if focus { radius - 3 } else { radius }),
+        );
+        let mut label = r.inset(px(if segment { 1 } else { 4 }));
         let mut align = CENTER;
+        let font = self.fonts.get(px(n.size), n.face != Face::Segment(false));
         match n.face {
             Face::Dropdown => {
-                let x = r.w - px(15);
-                let y = r.h / 2;
-                line(
-                    dc,
-                    ink,
-                    px(2),
-                    &[
-                        (x - px(4), y - px(2)),
-                        (x, y + px(2)),
-                        (x + px(4), y - px(2)),
-                    ],
-                );
+                let s = px(15);
+                Icon::Chevron.paint(dc, rect(r.w - px(24), (r.h - s) / 2, s, s), ink, fill);
                 align = LEFT;
                 label.x = px(11);
-                label.w = r.w - px(34);
+                label.w = r.w - px(36);
             }
             Face::Toggle(on) => {
-                let sq = rect(px(11), (r.h - px(17)) / 2, px(17), px(17));
+                let sq = rect(px(11), (r.h - px(18)) / 2, px(18), px(18));
                 if on {
                     tick(dc, sq, p.brand, p.on)
                 } else {
-                    box_at(dc, sq, p.paper, p.mute, px(4))
+                    box_at(dc, sq, p.paper, p.mute, px(5))
                 }
                 align = LEFT;
                 label.x = px(39);
-                label.w = r.w - px(46);
+                label.w = r.w - px(47);
             }
             Face::Swatch(c) => {
-                box_at(
-                    dc,
-                    rect(px(10), r.h / 2 - px(6), px(12), px(12)),
-                    c,
-                    c,
-                    px(6),
-                );
-                label.x += px(15);
-                label.w -= px(15);
+                let sq = rect(px(9), (r.h - px(17)) / 2, px(17), px(17));
+                box_at(dc, sq, c, c, sq.w / 2);
+                if selected {
+                    Icon::Check.paint(dc, sq.inset(px(2)), p.on, c)
+                }
+                label.x += px(20);
+                label.w -= px(20);
             }
-            _ => {}
+            _ => {
+                let icon = match n.id {
+                    OPEN | RETRY => Some(Icon::Open),
+                    MODE => Some(if app.quick {
+                        Icon::Expand
+                    } else {
+                        Icon::Compact
+                    }),
+                    UPDATES => Some(Icon::Refresh),
+                    EXPLORER | SHOW => Some(Icon::Folder),
+                    APPEARANCE => Some(Icon::Palette),
+                    COMPARE => Some(Icon::Compare),
+                    DETAILS => Some(Icon::Sliders),
+                    crate::editor::OPEN => Some(Icon::Crop),
+                    SAVE if app.session.proof.as_ref().is_some_and(|c| c.original) => {
+                        Some(Icon::Check)
+                    }
+                    SAVE => Some(Icon::Save),
+                    COPY => Some(Icon::Copy),
+                    DONE => Some(Icon::Check),
+                    _ => None,
+                };
+                if let Some(icon) = icon {
+                    let mut extent = windows_sys::Win32::Foundation::SIZE::default();
+                    let words = crate::wide(&n.text);
+                    unsafe {
+                        let old = SelectObject(dc, font);
+                        GetTextExtentPoint32W(
+                            dc,
+                            words.as_ptr(),
+                            words.len() as i32 - 1,
+                            &mut extent,
+                        );
+                        SelectObject(dc, old);
+                    }
+                    let side = px(18);
+                    let space = side + px(7);
+                    if extent.cx + space + px(8) <= r.w {
+                        let x = (r.w - extent.cx - space) / 2;
+                        let color = if n.face == Face::Tool && n.enabled {
+                            p.brand
+                        } else {
+                            ink
+                        };
+                        icon.paint(dc, rect(x, (r.h - side) / 2, side, side), color, fill);
+                        label.x += space;
+                        label.w -= space;
+                    }
+                }
+            }
         }
-        text(
-            dc,
-            label,
-            &n.text,
-            self.fonts.get(px(n.size), true),
-            ink,
-            align,
-        );
+        text(dc, label, &n.text, font, ink, align);
         surface.copy(item.hDC, r);
     }
 }
